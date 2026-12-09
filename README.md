@@ -8,6 +8,9 @@ mathedu.tw @math.epi 提供。可嵌進任何網頁的數學式輸入元件：�
 - 程式碼裡標有 `© math.epi` 的註解請保留。
 - 第三方：MathLive（MIT）、MathJax（Apache-2.0）、Compute Engine（MIT，驗算功能），都在執行時從 CDN 載入，授權聲明見各專案。
 
+## 使用手冊
+完整的操作說明與串接方式見 [`manual.html`](manual.html)（下載後用瀏覽器打開）：開啟與插入、各種數學式的打法、我的面板、快速鍵、全域設定與對外方法。
+
 ## 最快的用法
 看 [`demo.html`](demo.html)：設好 MathJax、載入 `math-editor.js`、輸入欄加 `class="mm-target"`，點欄位按 Alt+M 就會開。
 
@@ -38,7 +41,7 @@ mathedu.tw @math.epi 提供。可嵌進任何網頁的數學式輸入元件：�
 | `footerText`／`onFooterClick` | 來源文字 | 頁尾文字（必須含 math.epi，否則退回預設）與點擊動作 |
 | `typeset(el)` | 用 MathJax | 排版某個元素內的數學式 |
 | `place()` | 無 | 編輯器開關時通知外層調整版面 |
-| `onFieldChange(el)` | 無 | 公式寫進輸入欄後通知外層 |
+| `onFieldChange(el)` | 無 | 按開啟快速鍵時多打進輸入欄的字元被清掉後通知外層（插入公式請用 `onInsert`） |
 | `onMathReady()` | 無 | MathJax 準備好時通知外層 |
 | `hotkeys` | 空 | 額外快速鍵 `{代號:{def:'alt\|KeyB',name:'名稱',run(e,ctx)}}` |
 | `hostName`／`docWord`／`fieldWord`／`where` | 網頁、輸入欄… | 提示文字裡的用語 |
