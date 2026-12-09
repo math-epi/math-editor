@@ -1,5 +1,5 @@
 {
-  "version": "1.1.0",
-  "note": "v1.1.0：新增 launcher（可隱藏啟動鈕）、onToggle（面板開關通知）、MathEditor.setMathReady()（外層自己排版數學式時通知編輯器）。",
+  "version": "1.1.1",
+  "note": "v1.1.1：面板與啟動鈕自己處理 hidden，不再依賴外層網頁的 [hidden] 樣式。",
   "how": "用網址載入的網頁會自動更新；內嵌在程式裡的請換成新版 math-editor.js。"
 }

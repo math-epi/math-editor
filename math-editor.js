@@ -1,4 +1,4 @@
-/*! 數學式編輯器 math-editor v1.1.0
+/*! 數學式編輯器 math-editor v1.1.1
  * mathedu.tw @math.epi 提供　© 2026 math.epi　版權所有
  * 使用規則：可內嵌到任何網頁程式使用，但必須標示來源「mathedu.tw @math.epi 提供」（編輯器頁尾會固定顯示，請勿移除）；
  * 不得營利或商業使用，不得複製後當作自己的作品。程式碼裡標有「© math.epi」的註解請保留。
@@ -27,7 +27,7 @@ function h(tag,attrs,...kids){
 
 // © math.epi
 
-const MM_VER='1.1.0';
+const MM_VER='1.1.1';
 const MEC=Object.assign({
   fieldClass:'mm-target',
   store:'exam-mm-',
@@ -1058,7 +1058,7 @@ function initMM(){
 .mm .mm-2 button{color:var(--ink)}
 .mm-f{padding:9px 16px;font-size:11.5px}
 .mm #mmVisWrap math-field:focus,.mm #mmVisWrap math-field:focus-within,.mm textarea#mmDraft:focus{outline:2px solid var(--accent);outline-offset:1px}
-.mm{overflow-x:hidden}
+.mm{overflow-x:hidden}.mm[hidden],.mm-launch[hidden]{display:none!important}
 @media (max-width:460px){.mm .mm-act{flex-wrap:wrap}.mm .mm-act .btn.primary{flex:1 1 100%}.mm-act .mm-key{display:none}}
 
 .mm{--glow:rgba(47,128,237,.30);--dot:rgba(30,64,124,.13);right:12px;bottom:calc(var(--stagebar,0px) + 8px);width:min(376px,calc(100vw - 24px));height:min(640px,calc(100dvh - var(--stagebar,0px) - 16px));max-height:calc(100dvh - var(--stagebar,0px) - 16px);border-color:var(--l-9db3d6);border-radius:12px}
