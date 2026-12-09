@@ -1,4 +1,4 @@
-/*! 數學式編輯器 math-editor v1.3.1
+/*! 數學式編輯器 math-editor v1.3.2
  * mathedu.tw @math.epi 提供　© 2026 math.epi　版權所有
  * 使用規則：可內嵌到任何網頁程式使用，但必須標示來源「mathedu.tw @math.epi 提供」（編輯器頁尾會固定顯示，請勿移除）；
  * 不得營利或商業使用，不得複製後當作自己的作品。程式碼裡標有「© math.epi」的註解請保留。
@@ -27,7 +27,7 @@ function h(tag,attrs,...kids){
 
 // © math.epi
 
-const MM_VER='1.3.1';
+const MM_VER='1.3.2';
 const MEC=Object.assign({
   fieldClass:'mm-target',
   store:'exam-mm-',
@@ -177,7 +177,7 @@ n 次方根 :: \sqrt[§]{}
 圓 :: \odot §
 內積 :: \vv{§}\cdot\vv{}
 外積 :: \vv{§}\times\vv{}
-向量長度 :: \left|\vv{§}\right|
+向量長度 :: \bigl|\vv{§}\bigr|
 ## 集合與邏輯
 屬於 :: \in
 不屬於 :: \notin
@@ -227,7 +227,7 @@ n 次方根 :: \sqrt[§]{}
 等差級數和 :: S_n=\dfrac{n(a_1+a_n)}{2}
 等比級數和 :: S_n=\dfrac{a_1(1-r^n)}{1-r}
 標準差公式 :: \sigma=\sqrt{\dfrac{1}{n}\sum_{i=1}^{n}(x_i-\mu)^2}
-內積與夾角 :: \vv{a}\cdot\vv{b}=\left|\vv{a}\right|\left|\vv{b}\right|\cos\theta
+內積與夾角 :: \vv{a}\cdot\vv{b}=\bigl|\vv{a}\bigr|\bigl|\vv{b}\bigr|\cos\theta
 `;
 const MM=(()=>{
   const cats=[];
@@ -494,6 +494,7 @@ function mlClean(s){
     .replace(/(\\vv)\\placeholder(\[[^\]]*\])?\{\}/g,'$1{}')
     .replace(/\\placeholder(\[[^\]]*\])?\{([^{}]*)\}/g,'$2')
     .replace(/\\vv\s+([A-Za-z0-9])/g,'\\vv{$1}')
+    .replace(/\\left\|((?:[^{}\\|]|\\(?:vv|overrightarrow)\{[^{}]*\})*\\(?:vv|overrightarrow)\{[^{}]*\}(?:[^{}\\|]|\\(?:vv|overrightarrow)\{[^{}]*\})*)\\right\|/g,'\\bigl|$1\\bigr|')
     .replace(/\\(d?frac)\s*(\d)\s*(\d)/g,'\\$1{$2}{$3}')
     .replace(/\\sqrt\s*(\d)(?![\d{])/g,'\\sqrt{$1}')
     .replace(/\\(overrightarrow|overline|overleftrightarrow|widehat)\s+([A-Za-z0-9])/g,'\\$1{$2}')
