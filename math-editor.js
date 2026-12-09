@@ -1,4 +1,4 @@
-/*! 數學式編輯器 math-editor v1.1.1
+/*! 數學式編輯器 math-editor v1.2.0
  * mathedu.tw @math.epi 提供　© 2026 math.epi　版權所有
  * 使用規則：可內嵌到任何網頁程式使用，但必須標示來源「mathedu.tw @math.epi 提供」（編輯器頁尾會固定顯示，請勿移除）；
  * 不得營利或商業使用，不得複製後當作自己的作品。程式碼裡標有「© math.epi」的註解請保留。
@@ -27,7 +27,7 @@ function h(tag,attrs,...kids){
 
 // © math.epi
 
-const MM_VER='1.1.1';
+const MM_VER='1.2.0';
 const MEC=Object.assign({
   fieldClass:'mm-target',
   store:'exam-mm-',
@@ -51,8 +51,12 @@ const MEC=Object.assign({
   onFieldChange:()=>{},
   onMathReady:()=>{},
   launcher:true,
-  onToggle:()=>{}
+  onToggle:()=>{},
+  delimiters:'dollar',
+  onInsert:()=>{}
 },window.MathEditorConfig||{});
+const MM_PAREN=MEC.delimiters==='paren';
+const mmWrapOf=w=>w==='$'?(MM_PAREN?['\\(','\\)']:['$','$']):w==='$$'?(MM_PAREN?['\\[','\\]']:['$$','$$']):['',''];
 if(!/math\.epi/.test(MEC.footerText||''))MEC.footerText='mathedu.tw @math.epi 提供';
 const isTarget=el=>!!el&&(el.tagName==='TEXTAREA'||(el.tagName==='INPUT'&&el.type==='text'))&&el.id!=='mmDraft'&&(typeof MEC.isField==='function'?!!MEC.isField(el):el.classList.contains(MEC.fieldClass));
 const MM_RAW=String.raw`
@@ -296,7 +300,7 @@ function inMathAt(v,pos){
   let st=0;
   for(let i=0;i<pos;i++){
     const c=v[i];
-    if(c==='\\'){i++;continue;}
+    if(c==='\\'){const n=v[i+1];if(n==='('&&i+1<pos)st=1;else if(n==='['&&i+1<pos)st=2;else if((n===')'||n===']')&&i+1<pos)st=0;i++;continue;}
     if(c==='$'){
       if(v[i+1]==='$'&&i+1<pos){st=st===2?0:(st===0?2:st);i++;}
       else st=st===1?0:(st===0?1:st);
@@ -454,12 +458,21 @@ function mathRangeAt(v,pos){
   let i=0;
   while(i<v.length){
     const c=v[i];
-    if(c==='\\'){i+=2;continue;}
+    if(c==='\\'){
+      const n=v[i+1];
+      if(n==='('||n==='['){
+        const cl=n==='('?'\\)':'\\]',j=v.indexOf(cl,i+2);
+        if(j<0)return null;
+        if(pos>i&&pos<j+2)return {start:i,end:j+2,wo:'\\'+n,wc:cl,body:v.slice(i+2,j)};
+        i=j+2;continue;
+      }
+      i+=2;continue;
+    }
     if(c==='$'){
       const w=v[i+1]==='$'?2:1,open=i;let j=i+w,close=-1;
       while(j<v.length){if(v[j]==='\\'){j+=2;continue;}if(v[j]==='$'&&(w===1||v[j+1]==='$')){close=j;break;}j++;}
       if(close<0)return null;
-      if(pos>open&&pos<close+w)return {start:open,end:close+w,wrap:'$'.repeat(w),body:v.slice(open+w,close)};
+      if(pos>open&&pos<close+w)return {start:open,end:close+w,wo:'$'.repeat(w),wc:'$'.repeat(w),body:v.slice(open+w,close)};
       i=close+w;continue;
     }
     i++;
@@ -734,8 +747,9 @@ function mmCommit(close){
   const f=mmGet().trim();
   if(!f){mmMsg('公式還是空的，請先在上方輸入或按符號。',true);return;}
   if(mmEdit&&document.contains(mmEdit.ta)&&mmEdit.ta.value.slice(mmEdit.start,mmEdit.end)===mmEdit.orig){
-    const ed=mmEdit,ta0=ed.ta;ta0.focus();ta0.setRangeText(ed.wrap+f+ed.wrap,ed.start,ed.end,'end');
+    const ed=mmEdit,ta0=ed.ta;ta0.focus();ta0.setRangeText(ed.wo+f+ed.wc,ed.start,ed.end,'end');
     ta0.dispatchEvent(new Event('input',{bubbles:true}));
+    try{MEC.onInsert(ta0,f,{wrap:ed.wo+ed.wc,edited:true});}catch(e){}
     mmEdit=null;mmClearVal();mmDisp=false;mmPrev();mmMsg('已修改原本的公式。');
     if(close){closeMM();ta0.blur();}else mmFocus();return;
   }
@@ -749,9 +763,11 @@ function mmCommit(close){
   const inMath=inMathAt(v,s);let wrap='$';
   if(ta.dataset.nodollar||mode==='raw'||(mode==='auto'&&inMath&&!v.slice(s,e).includes('$')))wrap='';
   else if(mode==='display'||(mode==='auto'&&(mmDisp||f.includes('\n'))))wrap='$$';
-  const gap=(wrap&&s>0&&(v[s-1]==='$'||v[s-1]==='〕'))?' ':'';
-  ta.setRangeText(gap+wrap+f+wrap,s,e,'end');
+  const gap=(wrap&&s>0&&(v[s-1]==='$'||v[s-1]==='〕'||(MM_PAREN&&(v[s-1]===')'||v[s-1]===']')&&v[s-2]==='\\')))?' ':'';
+  const [wo,wc]=mmWrapOf(wrap);
+  ta.setRangeText(gap+wo+f+wc,s,e,'end');
   ta.dispatchEvent(new Event('input',{bubbles:true}));
+  try{MEC.onInsert(ta,f,{wrap:wo+wc,edited:false});}catch(e2){}
   mmClearVal();mmDisp=false;mmPrev();mmMsg('已插入到'+MEC.docWord+'。');
   if(close)closeMM();else mmFocus();
 }
@@ -993,11 +1009,11 @@ function openMM(ta){
   if(ta&&ta._tok&&ta._tok.on)ta._tok.editAt(false);
   mmBox.hidden=false;$('#mmLaunch').hidden=true;MEC.onToggle(true);MEC.place();mmRender();
   const d=mmDraftEl();
-  if(ta&&d&&!mmGet().trim()&&ta.selectionStart!==ta.selectionEnd){mmSetVal(ta.value.slice(ta.selectionStart,ta.selectionEnd).trim().replace(/^\$\$?|\$\$?$/g,''));}
+  if(ta&&d&&!mmGet().trim()&&ta.selectionStart!==ta.selectionEnd){mmSetVal(ta.value.slice(ta.selectionStart,ta.selectionEnd).trim().replace(/^(\$\$?|\\[(\[])|(\$\$?|\\[)\]])$/g,''));}
   mmEdit=null;
   if(ta&&d&&!mmGet().trim()&&ta.selectionStart===ta.selectionEnd&&!ta.dataset.nodollar){
     const r=mathRangeAt(ta.value,ta.selectionStart);
-    if(r&&r.body.trim()){mmEdit={ta,start:r.start,end:r.end,wrap:r.wrap,orig:ta.value.slice(r.start,r.end)};mmSetVal(r.body.trim());mmMsg('正在修改游標所在的公式，按「插入並關閉」或「連續插入」會取代原本的；按「清除」則改成新增公式。');}
+    if(r&&r.body.trim()){mmEdit={ta,start:r.start,end:r.end,wo:r.wo,wc:r.wc,orig:ta.value.slice(r.start,r.end)};mmSetVal(r.body.trim());mmMsg('正在修改游標所在的公式，按「插入並關閉」或「連續插入」會取代原本的；按「清除」則改成新增公式。');}
   }
   mmPrev();mmFocus();
   if(!mlEl&&mlState!=='loading'){let pref='visual';try{pref=localStorage.getItem(MEC.store+'mode')||'visual';}catch(e){}if(pref==='visual')mmSetMode('visual',true);}
@@ -1172,7 +1188,7 @@ button.mm-b:hover::before,button.mm-b:focus-visible::before{border-color:#22D3EE
   const hd=h('div',{class:'mm-h',title:'按住這一列可以拖曳移動'},h('span',{class:'mm-logo','aria-hidden':'true'},'Σ'),h('b',{},'數學式編輯器'),h('span',{class:'mm-sp'}),gkBind(h('span',{class:'mm-kbd'}),'open',(t,el)=>{el.textContent=t;}),h('button',{type:'button',id:'mmKeysBtn',title:'替常用符號設定快速鍵',onmousedown:e=>e.preventDefault(),onclick:()=>openKeyDlg()},'快速鍵'),themeBtn,close);
   const search=h('input',{type:'text',id:'mmSearch',placeholder:'搜尋：分數、根號、alpha','aria-label':'搜尋符號'});
   search.oninput=()=>{mmQuery=search.value;mmRender();};
-  const mode=h('select',{id:'mmMode','aria-label':'公式符號'},h('option',{value:'auto'},'自動加 $'),h('option',{value:'inline'},'行內 $…$'),h('option',{value:'display'},'獨立 $$…$$'),h('option',{value:'raw'},'不加 $'));
+  const mode=h('select',{id:'mmMode','aria-label':'公式符號'},h('option',{value:'auto'},MM_PAREN?'自動加 \\(…\\)':'自動加 $'),h('option',{value:'inline'},MM_PAREN?'行內 \\(…\\)':'行內 $…$'),h('option',{value:'display'},MM_PAREN?'獨立 \\[…\\]':'獨立 $$…$$'),h('option',{value:'raw'},MM_PAREN?'不加符號':'不加 $'));
   mode.title='插入時要不要加 $：\n自動加 $＝依游標位置判斷\n行內＝放在句子中間\n獨立＝單獨一行置中\n不加 $＝游標已在公式內';
   const draft=h('textarea',{id:'mmDraft',rows:2,spellcheck:false,placeholder:'在這裡輸入公式，例如 2x^2+y=1；也可以按下方符號。',oninput:mmDraftChanged});
   const pv=h('div',{id:'mmPrev',class:'mm-pv empty'},'（公式預覽會顯示在這裡）');

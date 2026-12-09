@@ -25,6 +25,8 @@ mathedu.tw @math.epi 提供。可嵌進任何網頁的數學式輸入元件：�
 | `fieldClass` | `mm-target` | 哪些輸入欄（textarea 或文字 input）可以接收公式 |
 | `launcher` | `true` | 設 `false` 不顯示右下角啟動鈕，改由外層呼叫 `MathEditor.open()` |
 | `onToggle` | （無） | 函式 `開啟與否=>{}`，面板開啟或關閉時通知外層 |
+| `delimiters` | `'dollar'` | 插入時用的符號：`'dollar'` 輸出 `$…$`／`$$…$$`；`'paren'` 輸出 `\(…\)`／`\[…\]`。點到公式修改時，兩種寫法都認得 |
+| `onInsert` | （無） | 函式 `(欄位, 公式, {wrap, edited})=>{}`，公式寫進輸入欄後通知外層（`wrap` 是實際用的符號，`edited` 表示取代了原本的公式） |
 | `isField` | （無） | 函式 `el=>布林`，有設定時取代 `fieldClass` 的判斷 |
 | `store` | `exam-mm-` | 存在瀏覽器的設定名稱前綴（主題、面板、快速鍵等） |
 | `gkeyKey` | `exam-gkeys` | 「開啟編輯器」快速鍵存放的名稱 |
