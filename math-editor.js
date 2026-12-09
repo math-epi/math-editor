@@ -1,4 +1,4 @@
-/*! 數學式編輯器 math-editor v1.3.0
+/*! 數學式編輯器 math-editor v1.3.1
  * mathedu.tw @math.epi 提供　© 2026 math.epi　版權所有
  * 使用規則：可內嵌到任何網頁程式使用，但必須標示來源「mathedu.tw @math.epi 提供」（編輯器頁尾會固定顯示，請勿移除）；
  * 不得營利或商業使用，不得複製後當作自己的作品。程式碼裡標有「© math.epi」的註解請保留。
@@ -27,7 +27,7 @@ function h(tag,attrs,...kids){
 
 // © math.epi
 
-const MM_VER='1.3.0';
+const MM_VER='1.3.1';
 const MEC=Object.assign({
   fieldClass:'mm-target',
   store:'exam-mm-',
@@ -504,7 +504,7 @@ function mmGet(){return mlMode==='visual'&&mlEl?mlClean(mlEl.getValue('latex')):
 
 function mmSetVal(s){const d=mmDraftEl();if(d)d.value=s;if(mlEl){try{mlEl.setValue(mlToField(s));}catch(e){}}}
 
-function mmClearVal(){const d=mmDraftEl();if(d)d.value='';if(mlEl){try{mlEl.setValue('');}catch(e){}}}
+function mmClearVal(){mmPerm=null;const d=mmDraftEl();if(d)d.value='';if(mlEl){try{mlEl.setValue('');}catch(e){}}}
 
 function mmFocus(){if(mlMode==='visual'&&mlEl)mlEl.focus();else{const d=mmDraftEl();if(d)d.focus();}}
 
@@ -611,6 +611,8 @@ function mmCalcShow(note,sel){
   box.replaceChildren(h('span',{class:'mm-clab'},'結果＝'),pv,ins,rep,h('span',{class:'mm-cnote'},(note||'')+' 僅供驗算參考，請自行再確認。'));
   if(window.MathJax&&MathJax.tex2svg){try{pv.replaceChildren(MathJax.tex2svg(mmCalcRes,{display:false}));}catch(e){}}
 }
+
+let mmPerm=null;
 const mmSupAuto=()=>{try{return localStorage.getItem(MEC.store+'supauto')==='on';}catch(e){return false;}};
 
 function mmBuildML(){
@@ -625,8 +627,12 @@ function mmBuildML(){
       else if(e.altKey){e.preventDefault();e.stopPropagation();mmCommit(false);}
       else{e.preventDefault();e.stopPropagation();if(/\\begin\{/.test(mf.getValue('latex'))){mf.executeCommand('addRowAfter');mmPrev();}}
     }else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeMM();if(lastTa&&document.contains(lastTa))lastTa.focus();}
+    else if(mmPerm&&e.key==='Tab'&&!e.shiftKey&&mmPerm.step===1){e.preventDefault();e.stopPropagation();mf.executeCommand('moveToPreviousPlaceholder');mmPerm.step=2;}
+    else if(mmPerm&&(e.key==='Tab'||e.key==='ArrowRight')&&!e.shiftKey&&mmPerm.step===2){e.preventDefault();e.stopPropagation();mf.position=Math.max(0,mf.lastOffset-mmPerm.tail);mmPerm=null;}
+    else if(mf.mode==='text'&&!e.isComposing&&e.keyCode!==229&&!e.shiftKey&&(e.key==='Tab'||(e.key==='ArrowRight'&&mf.position===mf.lastOffset))){e.preventDefault();e.stopPropagation();mf.executeCommand(['switchMode','math']);}
     else if(mmSpaceAdds(mf,e)){e.preventDefault();e.stopPropagation();mf.insert('\\;',{format:'latex',selectionMode:'after'});mmPrev();}
   },true);
+  mf.addEventListener('pointerdown',()=>{mmPerm=null;});
   wrap.prepend(mf);mlEl=mf;
 
   // © math.epi
@@ -698,10 +704,21 @@ function mmUsed(it){
 }
 
 function mmInsertVis(it,disp){
-  mlEl.focus();
+  mlEl.focus();mmPerm=null;
   const sub=MM_SUBSUP[it.t];
   const over=MM_OVER.test(it.t),rad=!sub&&it.t.includes('§')&&!MM_KEEP.test(it.t),empty=mlEl.selectionIsCollapsed;
 
+  if(it.t==='\\text{§}'&&empty){
+    mlEl.executeCommand(['switchMode','text']);mmUsed(it);mmPrev();
+    mmMsg('已切換成中文文字：直接打中文，打完按 Tab（或在最後面按 →）回到數學式。');return;
+  }
+
+  if(it.t==='P^{§}_{}'&&empty){
+    mlEl.insert(mlTpl('P^{}_{}'),{format:'latex',selectionMode:'after'});
+    mmPerm={tail:mlEl.lastOffset-mlEl.position,step:1};
+    mlEl.executeCommand('moveToPreviousPlaceholder');
+    mmUsed(it);mmPrev();mmMsg('已加到公式：排列。先在右上填 n，按 Tab 到右下填 k，打完按 → 跳出來。');return;
+  }
   const tex=sub?(empty?'#?':'#@')+sub:mlTpl((over||rad)&&empty?it.t.replace('§','#?'):it.t);
   mlEl.insert(tex,{format:'latex',selectionMode:'placeholder'});
   if(it.env)mmDisp=true;else if(it.d)mmDisp=!!disp;
@@ -1074,7 +1091,7 @@ function initMM(){
 .mm .mm-2 button{color:var(--ink)}
 .mm-f{padding:9px 16px;font-size:11.5px}
 .mm #mmVisWrap math-field:focus,.mm #mmVisWrap math-field:focus-within,.mm textarea#mmDraft:focus{outline:2px solid var(--accent);outline-offset:1px}
-.mm{overflow-x:hidden}.mm[hidden],.mm-launch[hidden]{display:none!important}
+.mm{overflow-x:hidden}.mm[hidden],.mm-launch[hidden],.mm-pv[hidden]{display:none!important}
 @media (max-width:460px){.mm .mm-act{flex-wrap:wrap}.mm .mm-act .btn.primary{flex:1 1 100%}.mm-act .mm-key{display:none}}
 
 .mm{--glow:rgba(47,128,237,.30);--dot:rgba(30,64,124,.13);right:12px;bottom:calc(var(--stagebar,0px) + 8px);width:min(376px,calc(100vw - 24px));height:min(640px,calc(100dvh - var(--stagebar,0px) - 16px));max-height:calc(100dvh - var(--stagebar,0px) - 16px);border-color:var(--l-9db3d6);border-radius:12px}
@@ -1217,7 +1234,7 @@ button.mm-b:hover::before,button.mm-b:focus-visible::before{border-color:#22D3EE
     h('div',{id:'mmLx',class:'mm-lx'}));
   const ed=h('div',{class:'mm-ed'},h('div',{class:'mm-edl'},'公式輸入框（不用打 $）'),modes,visWrap,draft,pv,er,h('div',{class:'mm-act'},ins,ins2,clr));
   mmBox=h('div',{id:'mm',class:'mm',hidden:true,role:'dialog','aria-label':'數學式編輯器'},hd,ed,h('div',{class:'mm-quick',role:'tablist','aria-label':'快速取用'}),h('div',{class:'mm-c'},h('span',{class:'mm-find'},search),mode),h('div',{class:'mm-tabs',role:'tablist'}),h('div',{class:'mm-grid'}),
-    h('div',{class:'mm-f',title:'視覺輸入時，打 x^2、1/3、sqrt 也會自動排好。'+KEY_ALT+'+M 開啟；'+(IS_MAC?'⌘':'Ctrl')+'+Enter 插入並關閉；'+KEY_ALT+'+Enter 連續插入；Esc 關閉。'},'點考卷欄位 → 選符號或輸入 → 插入　·　右鍵：我的面板、快速鍵'),
+    h('div',{class:'mm-f',title:'視覺輸入時，打 x^2、1/3、sqrt 也會自動排好。'+KEY_ALT+'+M 開啟；'+(IS_MAC?'⌘':'Ctrl')+'+Enter 插入並關閉；'+KEY_ALT+'+Enter 連續插入；Esc 關閉。'},'點'+MEC.fieldWord+' → 選符號或輸入 → 插入　·　右鍵：我的面板、快速鍵'),
     h('div',{class:'mm-copy'},h('span',{class:'mm-upd',id:'mmUpd',hidden:true}),h('button',{type:'button',class:'copybtn',id:'mmCopyBtn',onclick:()=>{if(MEC.onFooterClick)MEC.onFooterClick();}},MEC.footerText)));
   hd.addEventListener('pointerdown',e=>{
     if(e.target.closest('button'))return;
@@ -1328,6 +1345,7 @@ window.MathEditor={
   preload:()=>{try{mmLoadML().catch(()=>{});}catch(e){}},
 
   bindHotkey:(el,id,fn)=>gkBind(el,id,fn),
+  hotkeyLabel:id=>gkLabel(id),
   mountHotkeys:box=>mmMountHotkeys(box)
 };
 // © math.epi
