@@ -1,4 +1,4 @@
-/*! 數學式編輯器 math-editor v1.0.0
+/*! 數學式編輯器 math-editor v1.0.1
  * mathedu.tw @math.epi 提供　© 2026 math.epi　版權所有
  * 使用規則：可內嵌到任何網頁程式使用，但必須標示來源「mathedu.tw @math.epi 提供」（編輯器頁尾會固定顯示，請勿移除）；
  * 不得營利或商業使用，不得複製後當作自己的作品。程式碼裡標有「© math.epi」的註解請保留。
@@ -27,7 +27,7 @@ function h(tag,attrs,...kids){
 
 // © math.epi
 
-const MM_VER='1.0.0';
+const MM_VER='1.0.1';
 const MEC=Object.assign({
   fieldClass:'mm-target',
   store:'exam-mm-',
@@ -52,7 +52,7 @@ const MEC=Object.assign({
   onMathReady:()=>{}
 },window.MathEditorConfig||{});
 if(!/math\.epi/.test(MEC.footerText||''))MEC.footerText='mathedu.tw @math.epi 提供';
-const isTarget=el=>!!el&&(el.tagName==='TEXTAREA'||(el.tagName==='INPUT'&&el.type==='text'))&&el.classList.contains(MEC.fieldClass)&&el.id!=='mmDraft';
+const isTarget=el=>!!el&&(el.tagName==='TEXTAREA'||(el.tagName==='INPUT'&&el.type==='text'))&&el.id!=='mmDraft'&&(typeof MEC.isField==='function'?!!MEC.isField(el):el.classList.contains(MEC.fieldClass));
 const MM_RAW=String.raw`
 ## 常用
 分數 :: \dfrac{§}{}
@@ -1245,6 +1245,7 @@ window.MathEditor={
   version:MM_VER,
   config:MEC,
   open:el=>{if(!mmBox)initMM();openMM(el||null);},
+  openFresh:el=>{if(!mmBox)initMM();mmEdit=null;mmClearVal();mmDisp=false;openMM(el||null);},
   close:()=>{if(mmBox)closeMM();},
   isOpen:()=>!!mmBox&&!mmBox.hidden
 };

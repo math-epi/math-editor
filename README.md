@@ -23,6 +23,7 @@ mathedu.tw @math.epi 提供。可嵌進任何網頁的數學式輸入元件：�
 | 項目 | 預設 | 說明 |
 |---|---|---|
 | `fieldClass` | `mm-target` | 哪些輸入欄（textarea 或文字 input）可以接收公式 |
+| `isField` | （無） | 函式 `el=>布林`，有設定時取代 `fieldClass` 的判斷 |
 | `store` | `exam-mm-` | 存在瀏覽器的設定名稱前綴（主題、面板、快速鍵等） |
 | `gkeyKey` | `exam-gkeys` | 「開啟編輯器」快速鍵存放的名稱 |
 | `recentKey` | `handout-mm-recent` | 最近用過的符號 |
@@ -39,7 +40,7 @@ mathedu.tw @math.epi 提供。可嵌進任何網頁的數學式輸入元件：�
 | `hostName`／`docWord`／`fieldWord`／`where` | 網頁、輸入欄… | 提示文字裡的用語 |
 
 ## 對外介面
-`window.MathEditor`：`version`、`open(輸入欄)`、`close()`、`isOpen()`、`config`。
+`window.MathEditor`：`version`、`open(輸入欄)`、`openFresh(輸入欄)`（先清空草稿，再開啟並載入游標所在公式）、`close()`、`isOpen()`、`config`。
 
 ## 更新與版本
 - `version.json` 記錄最新版號；發新版時同步更新它並打 git tag（如 `v1.0.1`）。
