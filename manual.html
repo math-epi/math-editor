@@ -360,8 +360,16 @@ window.MathJax={
 <li>要用自己的判斷（例如某個區塊裡的所有 textarea），設 <code>isField:el=&gt;布林值</code>，它會取代 <code>fieldClass</code>。只有 textarea 和文字 input 會被考慮。</li>
 <li>欄位加上 <code>data-nodollar</code> 屬性（例如只放 LaTeX 的答案欄）：插入時一律不加 <code>$</code>，開啟時也不會去找游標所在的公式。</li>
 <li>插入後，編輯器會對那個欄位送出一個會冒泡的 <code>input</code> 事件，並呼叫 <code>onInsert</code>，方便網頁存檔或更新預覽。</li>
-<li>contenteditable 的編輯區不支援，請用 textarea。</li>
 </ul>
+<h4 id="rte">富文字編輯區（contenteditable）</h4>
+<p>編輯器讀寫的一律是 textarea 或文字 input 裡的 LaTeX 原始文字。富文字編輯區（例如考卷排版工作台「直接顯示排版後的數學式」的題目欄）也可以串接，做法是在它背後放一個存原始文字的 textarea：</p>
+<ol>
+<li>每個富文字區背後放一個 textarea（加 <code>class="mm-target"</code>，可以隱藏），裡面存含 <code>$…$</code> 的原始文字。</li>
+<li>把富文字區元素的 <code>_rteTa</code> 屬性指向那個 textarea：<code>richEl._rteTa = textarea</code>。焦點在富文字區時，編輯器就把它當成那個 textarea（Alt+M、符號快速鍵、記住插入目標都有效）。</li>
+<li>富文字區的游標或選取改變時，網頁把位置換算成 textarea 的 <code>selectionStart</code>／<code>selectionEnd</code>。公式會插入到 textarea 的這個位置。</li>
+<li>textarea 收到 <code>input</code> 事件（或 <code>onInsert</code> 被呼叫）時，網頁依新的原始文字重畫富文字區，把 <code>$…$</code> 排成數學式。</li>
+<li>使用者點排好的公式要修改時，網頁找出那段公式在原始文字裡的位置，呼叫 <code>MathEditor.editRange(textarea, 起, 迄)</code>，改好後會取代那一段。</li>
+</ol>
 <h3>常見的串接做法</h3>
 <h4>用自己的按鈕開啟，不要右下角按鈕</h4>
 <pre><code>window.MathEditorConfig={launcher:false};
@@ -506,7 +514,7 @@ btn.addEventListener('click',()=&gt;MathEditor.open(myTextarea));</code></pre>
 <ul>
 <li><b>面板被網頁的對話框蓋住</b>：用 CSS 調高 <code>#mm</code>（和 <code>#mmLaunch</code>）的 <code>z-index</code>。</li>
 <li><b>插入後網頁的框架（例如 React、Vue）沒有收到新內容</b>：編輯器直接改欄位的值並送出 <code>input</code> 事件；框架沒接到時，在 <code>onInsert</code> 裡把欄位的值同步回自己的狀態。</li>
-<li><b>可以在 contenteditable 或富文字編輯器裡用嗎？</b>目前只支援 textarea 與文字 input。</li>
+<li><b>可以在 contenteditable 或富文字編輯器裡用嗎？</b>可以，但要在背後放一個存原始文字的 textarea，由網頁負責同步游標與重畫，做法見「<a href="#rte">富文字編輯區</a>」。考卷排版工作台就是這樣接的。</li>
 <li><b>可以拿掉「mathedu.tw @math.epi 提供」嗎？</b>不行，這是使用條件。可以用 <code>footerText</code> 改文字，但一定要含「math.epi」。</li>
 <li><b>可以用在收費的課程或產品嗎？</b>不行，不得營利或商業使用。有特殊需求請來信。</li>
 </ul>
