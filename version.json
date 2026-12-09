@@ -1,5 +1,5 @@
 {
-  "version": "1.0.1",
-  "note": "v1.0.1：新增 isField 設定（自訂哪些欄位可插入）與 MathEditor.openFresh(欄位)。",
+  "version": "1.1.0",
+  "note": "v1.1.0：新增 launcher（可隱藏啟動鈕）、onToggle（面板開關通知）、MathEditor.setMathReady()（外層自己排版數學式時通知編輯器）。",
   "how": "用網址載入的網頁會自動更新；內嵌在程式裡的請換成新版 math-editor.js。"
 }

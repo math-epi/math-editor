@@ -1,4 +1,4 @@
-/*! 數學式編輯器 math-editor v1.0.1
+/*! 數學式編輯器 math-editor v1.1.0
  * mathedu.tw @math.epi 提供　© 2026 math.epi　版權所有
  * 使用規則：可內嵌到任何網頁程式使用，但必須標示來源「mathedu.tw @math.epi 提供」（編輯器頁尾會固定顯示，請勿移除）；
  * 不得營利或商業使用，不得複製後當作自己的作品。程式碼裡標有「© math.epi」的註解請保留。
@@ -27,7 +27,7 @@ function h(tag,attrs,...kids){
 
 // © math.epi
 
-const MM_VER='1.0.1';
+const MM_VER='1.1.0';
 const MEC=Object.assign({
   fieldClass:'mm-target',
   store:'exam-mm-',
@@ -49,7 +49,9 @@ const MEC=Object.assign({
   typeset:el=>{try{if(window.MathJax&&MathJax.typesetPromise)MathJax.typesetPromise([el]);}catch(e){}},
   place:()=>{},
   onFieldChange:()=>{},
-  onMathReady:()=>{}
+  onMathReady:()=>{},
+  launcher:true,
+  onToggle:()=>{}
 },window.MathEditorConfig||{});
 if(!/math\.epi/.test(MEC.footerText||''))MEC.footerText='mathedu.tw @math.epi 提供';
 const isTarget=el=>!!el&&(el.tagName==='TEXTAREA'||(el.tagName==='INPUT'&&el.type==='text'))&&el.id!=='mmDraft'&&(typeof MEC.isField==='function'?!!MEC.isField(el):el.classList.contains(MEC.fieldClass));
@@ -989,7 +991,7 @@ function mmRender(){
 function openMM(ta){
   if(ta)lastTa=ta;
   if(ta&&ta._tok&&ta._tok.on)ta._tok.editAt(false);
-  mmBox.hidden=false;$('#mmLaunch').hidden=true;MEC.place();mmRender();
+  mmBox.hidden=false;$('#mmLaunch').hidden=true;MEC.onToggle(true);MEC.place();mmRender();
   const d=mmDraftEl();
   if(ta&&d&&!mmGet().trim()&&ta.selectionStart!==ta.selectionEnd){mmSetVal(ta.value.slice(ta.selectionStart,ta.selectionEnd).trim().replace(/^\$\$?|\$\$?$/g,''));}
   mmEdit=null;
@@ -1001,7 +1003,7 @@ function openMM(ta){
   if(!mlEl&&mlState!=='loading'){let pref='visual';try{pref=localStorage.getItem(MEC.store+'mode')||'visual';}catch(e){}if(pref==='visual')mmSetMode('visual',true);}
 }
 
-function closeMM(){mmVkShow(false);mmMenuClose();mmBox.hidden=true;$('#mmLaunch').hidden=false;MEC.place();}
+function closeMM(){mmVkShow(false);mmMenuClose();mmBox.hidden=true;$('#mmLaunch').hidden=MEC.launcher===false;MEC.onToggle(false);MEC.place();}
 
 function initMM(){
   const style=document.createElement('style');
@@ -1212,7 +1214,7 @@ button.mm-b:hover::before,button.mm-b:focus-visible::before{border-color:#22D3EE
   const launch=h('button',{type:'button',id:'mmLaunch',class:'btn primary mm-launch',onmousedown:e=>e.preventDefault(),onclick:()=>openMM()},'∑ 數學式編輯器',h('span',{class:'mm-key'},'（'+KEY_ALT+'+M）'));
   gkBind(launch,'open',(t,el)=>{el.title='快速鍵 '+t;const k=el.querySelector('.mm-key');if(k)k.textContent='（'+t+'）';});
   gkBind(mmBox.querySelector('.mm-f'),'open',(t,el)=>{el.title='視覺輸入時，打 x^2、1/3、sqrt 也會自動排好。'+t+' 開啟；'+(IS_MAC?'⌘':'Ctrl')+'+Enter 插入並關閉；'+KEY_ALT+'+Enter 連續插入；Esc 關閉。';});
-  document.body.append(mmBox,launch);MEC.place();
+  document.body.append(mmBox,launch);if(MEC.launcher===false)launch.hidden=true;MEC.place();
   let th='';try{th=localStorage.getItem(MEC.store+'theme')||'';}catch(e){}
   const ownTheme=()=>{try{return localStorage.getItem(MEC.store+'theme')||th;}catch(e){return th;}};
   const syncTheme=()=>{const v=ownTheme();setTheme(v?v==='dark':document.documentElement.classList.contains('dark'),false);};
@@ -1247,7 +1249,8 @@ window.MathEditor={
   open:el=>{if(!mmBox)initMM();openMM(el||null);},
   openFresh:el=>{if(!mmBox)initMM();mmEdit=null;mmClearVal();mmDisp=false;openMM(el||null);},
   close:()=>{if(mmBox)closeMM();},
-  isOpen:()=>!!mmBox&&!mmBox.hidden
+  isOpen:()=>!!mmBox&&!mmBox.hidden,
+  setMathReady:()=>{mmReady=true;if(mmBox){mmRender();mmPrev();}}
 };
 // © math.epi
 (function(){const go=()=>{if(!mmBox)initMM();};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',go);else go();})();
