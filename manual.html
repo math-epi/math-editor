@@ -342,6 +342,7 @@ window.MathJax={
 </tbody></table></div>
 <ul>
 <li>視覺輸入元件（MathLive）與字型在第一次切到視覺輸入時從 <code>cdn.jsdelivr.net/npm/</code> 載入；網頁有限制外部網址時要允許它，或用 <code>mathLiveUrl</code>、<code>fontsUrl</code> 指到自己的位置。載入失敗時編輯器自動改用 LaTeX 文字輸入，不會壞掉。</li>
+<li><b>主版號</b>：只有不相容的大改動（例如設定或方法改名、移除）才會出 2.0.0。用 <code>@1</code> 的網頁不會自動跳到 2.x，維持在最後一個 1.x 版照常運作；這時頁尾會出現「有新版 v2.0.0」，看過 2.x 的改動說明、調整好網頁後，再把網址改成 <code>@2</code>。</li>
 <li>版本號：<code>MathEditor.version</code>。最新版號記在 repo 的 <a href="https://github.com/math-epi/math-editor/blob/main/version.json">version.json</a>。</li>
 </ul>
 <h3 id="mathjax">數學排版（MathJax）</h3>
