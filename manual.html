@@ -346,7 +346,7 @@ window.MathJax={
 <li>版本號：<code>MathEditor.version</code>。最新版號記在 repo 的 <a href="https://github.com/math-epi/math-editor/blob/main/version.json">version.json</a>。</li>
 </ul>
 <h3 id="mathjax">數學排版（MathJax）</h3>
-<p>編輯器<b>不自己載入 MathJax</b>，用網頁的：符號格上的圖示與 LaTeX 文字輸入的預覽都靠它。</p>
+<p>編輯器<b>不自己載入 MathJax</b>，而是用網頁載入的 MathJax：符號格上的圖示與 LaTeX 文字輸入的預覽都靠它。</p>
 <ul>
 <li>要用含 <b>SVG 輸出</b>的 MathJax 元件（例如 <code>tex-svg.js</code>、<code>tex-svg-nofont.js</code>、<code>tex-mml-svg.js</code>），編輯器呼叫的是 <code>MathJax.tex2svg</code>。</li>
 <li><b>一定要定義 <code>\vv</code></b>（向量半箭頭），否則插入的向量和面板上的向量圖示會顯示錯誤。上面範例用的是 <code>\overset{\mmlToken{mo}[stretchy="true"]{⇀}}{#1}</code>；網站顯示插入結果的地方（不只是編輯器）也要有這個巨集。若網頁用別的排版程式，請定義等效的巨集，例如 <code>\overset{\rightharpoonup}{#1}</code>。</li>
