@@ -1,5 +1,5 @@
 {
-  "version": "1.2.0",
-  "note": "v1.2.0：點公式修改時也認得 \\(…\\)、\\[…\\]；新增 delimiters 設定（輸出 $ 或 \\( \\)）；新增 onInsert 回呼。",
+  "version": "1.3.0",
+  "note": "v1.3.0：新增公開方法 editRange、isReady、lastField／setLastField、isField、inMath、preload、hotkeyLabel、bindHotkey、mountHotkeys、init（供考卷工作台改用獨立編輯器）。不影響原有用法。",
   "how": "用網址載入的網頁會自動更新；內嵌在程式裡的請換成新版 math-editor.js。"
 }

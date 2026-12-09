@@ -1,4 +1,4 @@
-/*! 數學式編輯器 math-editor v1.2.0
+/*! 數學式編輯器 math-editor v1.3.0
  * mathedu.tw @math.epi 提供　© 2026 math.epi　版權所有
  * 使用規則：可內嵌到任何網頁程式使用，但必須標示來源「mathedu.tw @math.epi 提供」（編輯器頁尾會固定顯示，請勿移除）；
  * 不得營利或商業使用，不得複製後當作自己的作品。程式碼裡標有「© math.epi」的註解請保留。
@@ -27,7 +27,7 @@ function h(tag,attrs,...kids){
 
 // © math.epi
 
-const MM_VER='1.2.0';
+const MM_VER='1.3.0';
 const MEC=Object.assign({
   fieldClass:'mm-target',
   store:'exam-mm-',
@@ -1259,14 +1259,76 @@ async function mmCheckUpdate(){
 window.__mjReady=()=>{try{MathJax.startup.promise.then(()=>{mmReady=true;mmRender();mmPrev();MEC.onMathReady();});}catch(e){}};
 (function(){let n=0;const t=setInterval(()=>{n++;if(window.MathJax&&MathJax.tex2svg){clearInterval(t);if(!mmReady)window.__mjReady();}else if(n>200)clearInterval(t);},250);})();
 
+function mmMountHotkeys(box){
+  if(!box)return null;
+  const msg=h('div',{class:'gkmsg','aria-live':'polite'});
+  const say=(t,c)=>{msg.className='gkmsg '+(c||'');msg.textContent=t||'';};
+  const rows={};
+  const draw=()=>{for(const id in rows){const r=rows[id];r.kb.textContent=gkLabel(id);r.reset.disabled=gkMap[id]===GK_DEF[id];r.row.classList.toggle('rec',gkRec===id);r.chg.textContent=gkRec===id?'取消':'變更';}};
+  let off=null;
+  const stop=()=>{if(off){off();off=null;}gkRec=null;draw();};
+  const start=id=>{
+    if(gkRec===id){stop();say('');return;}
+    stop();gkRec=id;draw();
+    say('請按下「'+GK_NAME[id]+'」要用的按鍵組合（'+(IS_MAC?'建議 Option＋字母':'建議 Alt＋字母')+'；Esc 取消）。');
+    const onKey=e=>{
+      if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();stop();say('');return;}
+      if(['Control','Alt','Shift','Meta','Tab','CapsLock','AltGraph'].includes(e.key))return;
+      e.preventDefault();e.stopImmediatePropagation();
+      if(e.repeat)return;
+      const cb=mkCombo(e),why=mkBlocked(e,id);
+      if(why){say((mkKeyName(e.code)?mkLabel(cb)+' 不能用：':'')+why+'請換一組。','bad');return;}
+      gkMap[id]=cb;gkSave();stop();gkRefresh();draw();
+      say('已設定：'+GK_NAME[id]+' → '+mkLabel(cb),'ok');
+    };
+    window.addEventListener('keydown',onKey,true);
+    off=()=>window.removeEventListener('keydown',onKey,true);
+  };
+  for(const id of Object.keys(GK_DEF)){
+    const kb=h('kbd'),chg=h('button',{type:'button',class:'btn small',onclick:()=>start(id)},'變更'),
+      reset=h('button',{type:'button',class:'btn small',onclick:()=>{stop();gkMap[id]=GK_DEF[id];gkSave();gkRefresh();draw();say('已還原預設：'+GK_NAME[id]+' → '+gkLabel(id),'ok');}},'還原預設');
+    const row=h('div',{class:'gkrow'},h('b',{},GK_NAME[id]),kb,chg,reset);
+    rows[id]={row,kb,chg,reset};box.append(row);
+  }
+  box.append(msg);gkStray();
+
+  gkBind(box,'open',()=>draw());
+  draw();
+  return {cancel:()=>{stop();say('');},redraw:draw};
+}
+
 window.MathEditor={
   version:MM_VER,
   config:MEC,
+
+  init:()=>{if(!mmBox)initMM();},
   open:el=>{if(!mmBox)initMM();openMM(el||null);},
   openFresh:el=>{if(!mmBox)initMM();mmEdit=null;mmClearVal();mmDisp=false;openMM(el||null);},
+
+  editRange:(el,start,end,msg)=>{
+    if(!mmBox)initMM();
+    mmEdit=null;mmClearVal();mmDisp=false;openMM(el);
+    mmEdit={ta:el,start:start,end:end,wo:'',wc:'',orig:el.value.slice(start,end)};
+    mmSetVal(el.value.slice(start,end));
+    mmMsg(msg||'正在修改這一段，按「插入並關閉」或「連續插入」會取代原本的；按「清除」則改成新增。');
+    mmPrev();mmFocus();
+  },
   close:()=>{if(mmBox)closeMM();},
   isOpen:()=>!!mmBox&&!mmBox.hidden,
-  setMathReady:()=>{mmReady=true;if(mmBox){mmRender();mmPrev();}}
+
+  isReady:()=>mmReady,
+  setMathReady:()=>{mmReady=true;if(mmBox){mmRender();mmPrev();}},
+
+  lastField:()=>lastTa,
+  setLastField:el=>{lastTa=el;},
+
+  isField:el=>isTarget(el),
+  inMath:(v,pos)=>inMathAt(v,pos),
+
+  preload:()=>{try{mmLoadML().catch(()=>{});}catch(e){}},
+
+  bindHotkey:(el,id,fn)=>gkBind(el,id,fn),
+  mountHotkeys:box=>mmMountHotkeys(box)
 };
 // © math.epi
 (function(){const go=()=>{if(!mmBox)initMM();};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',go);else go();})();

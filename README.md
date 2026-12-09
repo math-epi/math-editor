@@ -46,6 +46,20 @@ mathedu.tw @math.epi 提供。可嵌進任何網頁的數學式輸入元件：�
 ## 對外介面
 `window.MathEditor`：`version`、`open(輸入欄)`、`openFresh(輸入欄)`（先清空草稿，再開啟並載入游標所在公式）、`close()`、`isOpen()`、`setMathReady()`（外層自己負責排版數學式、不載入 MathJax 時，告訴編輯器可以顯示符號圖了）、`config`。
 
+其他方法（外層需要更深整合時才用）：
+
+| 方法 | 說明 |
+|---|---|
+| `init()` | 提早初始化（網頁載入完成後會自動做一次） |
+| `editRange(輸入欄, 起, 迄, 訊息)` | 開啟並把輸入欄裡 `[起,迄)` 這一段帶進編輯器修改，插入時取代那一段（不加符號） |
+| `isReady()` | 數學排版（MathJax 或外層呼叫 `setMathReady`）是否已準備好 |
+| `lastField()`／`setLastField(欄位)` | 取得／指定下一次插入的輸入欄 |
+| `isField(元素)` | 這個元素是不是編輯器管的輸入欄 |
+| `inMath(文字, 位置)` | 位置是否在 `$…$`、`$$…$$`、`\(…\)`、`\[…\]` 裡 |
+| `preload()` | 提早載入視覺輸入（MathLive） |
+| `hotkeyLabel(id)`／`bindHotkey(元素, id, fn)` | 取得快速鍵顯示文字；登記會顯示快速鍵的元素（鍵改了會再呼叫 `fn(文字, 元素)`） |
+| `mountHotkeys(容器)` | 在容器裡畫出「快速鍵」設定列；回傳 `{cancel, redraw}` |
+
 ## 更新與版本
 - `version.json` 記錄最新版號；發新版時同步更新它並打 git tag（如 `v1.0.1`）。
 - 同主版號（1.x.x）向下相容；大改動才開 2.0.0。
