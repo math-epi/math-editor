@@ -307,7 +307,7 @@ footer{text-align:center;color:var(--muted);font-size:13px;padding:0 16px 30px}
 <li><b>載入編輯器</b>：<code>&lt;script src="https://cdn.jsdelivr.net/gh/math-epi/math-editor@1/math-editor.js"&gt;&lt;/script&gt;</code>，放在 <code>&lt;body&gt;</code> 最後面或任何地方都可以；網頁載入完成後會自動建立面板與右下角按鈕。</li>
 <li><b>標記輸入欄</b>：要接收公式的 <code>&lt;textarea&gt;</code> 或 <code>&lt;input type="text"&gt;</code> 加上 <code>class="mm-target"</code>。</li>
 </ol>
-<p>完整的最小範例（repo 裡的 <a href="demo.html">demo.html</a> 也是同樣做法，可以直接打開試用）：</p>
+<p>完整的最小範例（repo 裡的 <a href="https://github.com/math-epi/math-editor/blob/main/demo.html">demo.html</a> 也是同樣做法，可以直接打開試用）：</p>
 <pre><code>&lt;!doctype html&gt;
 &lt;html lang="zh-Hant"&gt;
 &lt;head&gt;
@@ -342,7 +342,7 @@ window.MathJax={
 </tbody></table></div>
 <ul>
 <li>視覺輸入元件（MathLive）與字型在第一次切到視覺輸入時從 <code>cdn.jsdelivr.net/npm/</code> 載入；網頁有限制外部網址時要允許它，或用 <code>mathLiveUrl</code>、<code>fontsUrl</code> 指到自己的位置。載入失敗時編輯器自動改用 LaTeX 文字輸入，不會壞掉。</li>
-<li>版本號：<code>MathEditor.version</code>。最新版號記在 repo 的 <a href="version.json">version.json</a>。</li>
+<li>版本號：<code>MathEditor.version</code>。最新版號記在 repo 的 <a href="https://github.com/math-epi/math-editor/blob/main/version.json">version.json</a>。</li>
 </ul>
 <h3 id="mathjax">數學排版（MathJax）</h3>
 <p>編輯器<b>不自己載入 MathJax</b>，用網頁的：符號格上的圖示與 LaTeX 文字輸入的預覽都靠它。</p>
