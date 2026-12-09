@@ -1,0 +1,46 @@
+# 數學式編輯器 math-editor
+
+mathedu.tw @math.epi 提供。可嵌進任何網頁的數學式輸入元件：符號面板、視覺輸入（MathLive）、LaTeX 文字輸入、公式預覽（MathJax）、可自訂快速鍵。
+
+## 使用規則
+- 可以內嵌到任何網頁程式使用，**必須標示來源「mathedu.tw @math.epi 提供」**（編輯器頁尾固定顯示，請勿移除）。
+- 不得營利或商業使用，不得複製後當作自己的作品。
+- 程式碼裡標有 `© math.epi` 的註解請保留。
+- 第三方：MathLive（MIT）、MathJax（Apache-2.0）、Compute Engine（MIT，驗算功能），都在執行時從 CDN 載入，授權聲明見各專案。
+
+## 最快的用法
+看 [`demo.html`](demo.html)：設好 MathJax、載入 `math-editor.js`、輸入欄加 `class="mm-target"`，點欄位按 Alt+M 就會開。
+
+## 載入方式
+- 用網址載入（建議，主版號內自動更新）：
+  `https://cdn.jsdelivr.net/gh/math-epi/math-editor@1/math-editor.js`
+- 鎖定某一版：把 `@1` 改成 `@1.0.0`。
+- 也可以下載 `math-editor.js` 內嵌到自己的程式；有新版時編輯器頁尾會出現「有新版 vX.Y」。
+
+## 設定（選用）
+在載入 `math-editor.js` **之前**設 `window.MathEditorConfig`，沒設的都用預設：
+
+| 項目 | 預設 | 說明 |
+|---|---|---|
+| `fieldClass` | `mm-target` | 哪些輸入欄（textarea 或文字 input）可以接收公式 |
+| `store` | `exam-mm-` | 存在瀏覽器的設定名稱前綴（主題、面板、快速鍵等） |
+| `gkeyKey` | `exam-gkeys` | 「開啟編輯器」快速鍵存放的名稱 |
+| `recentKey` | `handout-mm-recent` | 最近用過的符號 |
+| `mathLiveUrl`／`fontsUrl`／`computeEngineUrl` | jsDelivr 上的版本 | 外部函式庫網址 |
+| `calc` | `false` | 驗算功能開關 |
+| `versionUrl` | 本 repo 的 `version.json` | 版本檢查網址；設成空字串就不檢查 |
+| `onUpdate(info)` | 無 | 發現新版時通知外層 |
+| `footerText`／`onFooterClick` | 來源文字 | 頁尾文字（必須含 math.epi，否則退回預設）與點擊動作 |
+| `typeset(el)` | 用 MathJax | 排版某個元素內的數學式 |
+| `place()` | 無 | 編輯器開關時通知外層調整版面 |
+| `onFieldChange(el)` | 無 | 公式寫進輸入欄後通知外層 |
+| `onMathReady()` | 無 | MathJax 準備好時通知外層 |
+| `hotkeys` | 空 | 額外快速鍵 `{代號:{def:'alt\|KeyB',name:'名稱',run(e,ctx)}}` |
+| `hostName`／`docWord`／`fieldWord`／`where` | 網頁、輸入欄… | 提示文字裡的用語 |
+
+## 對外介面
+`window.MathEditor`：`version`、`open(輸入欄)`、`close()`、`isOpen()`、`config`。
+
+## 更新與版本
+- `version.json` 記錄最新版號；發新版時同步更新它並打 git tag（如 `v1.0.1`）。
+- 同主版號（1.x.x）向下相容；大改動才開 2.0.0。
