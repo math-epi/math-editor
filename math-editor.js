@@ -1,4 +1,4 @@
-/*! 數學式編輯器 math-editor v1.3.2
+/*! 數學式編輯器 math-editor v1.3.3
  * mathedu.tw @math.epi 提供　© 2026 math.epi　版權所有
  * 使用規則：可內嵌到任何網頁程式使用，但必須標示來源「mathedu.tw @math.epi 提供」（編輯器頁尾會固定顯示，請勿移除）；
  * 不得營利或商業使用，不得複製後當作自己的作品。程式碼裡標有「© math.epi」的註解請保留。
@@ -27,7 +27,7 @@ function h(tag,attrs,...kids){
 
 // © math.epi
 
-const MM_VER='1.3.2';
+const MM_VER='1.3.3';
 const MEC=Object.assign({
   fieldClass:'mm-target',
   store:'exam-mm-',
@@ -488,9 +488,18 @@ function mlToField(s){
   return s.replace(/\\vv\{/g,'\\overrightharpoon{').replace(/\\(begin|end)\{align\*?\}/g,'\\$1{aligned}').replace(/\\,\\middle\|\\,/g,'\\mid ');
 }
 
+const MM_SC_OFF=['dx','dy','dt','ee','ii','jj','xx','vv','vvv','nn','nnn','uu','uuu','oo','in','xin','del','deg','of','ch','sh','th','tg','ctg','cth','cotg','lb','lt','gt','or','and','not','sub','sup','sube','supe','prop','mm','cm','km','kg','ft','mi','inch','TT'];
+
+// © math.epi
+function mlStd(s){
+  return s.replace(/\\differentialD(?![A-Za-z])\s*/g,'d')
+    .replace(/\\exponentialE(?![A-Za-z])\s*/g,'e').replace(/\\imaginaryI(?![A-Za-z])\s*/g,'i').replace(/\\imaginaryJ(?![A-Za-z])\s*/g,'j')
+    .replace(/\\degree(?![A-Za-z])\s*/g,'^{\\circ}');
+}
+
 // © math.epi
 function mlClean(s){
-  return s.replace(/\\(?:vec|overrightharpoon)(?![A-Za-z])/g,'\\vv').replace(/\\overset\{\\rightharpoonup\}\{/g,'\\vv{').replace(/\\bm\{/g,'\\mathbf{').replace(/\\operatorname\{\\mathrm\{(\w+)\}\}/g,'\\operatorname{$1}').replace(/\\middle\{\|\}/g,'\\middle|')
+  return mlStd(s).replace(/\\(?:vec|overrightharpoon)(?![A-Za-z])/g,'\\vv').replace(/\\overset\{\\rightharpoonup\}\{/g,'\\vv{').replace(/\\bm\{/g,'\\mathbf{').replace(/\\operatorname\{\\mathrm\{(\w+)\}\}/g,'\\operatorname{$1}').replace(/\\middle\{\|\}/g,'\\middle|')
     .replace(/(\\vv)\\placeholder(\[[^\]]*\])?\{\}/g,'$1{}')
     .replace(/\\placeholder(\[[^\]]*\])?\{([^{}]*)\}/g,'$2')
     .replace(/\\vv\s+([A-Za-z0-9])/g,'\\vv{$1}')
@@ -643,7 +652,7 @@ function mmBuildML(){
   try{mf.smartSuperscript=mmSupAuto();}catch(e){}
   try{mf.menuItems=[];}catch(e){}
 
-  try{mf.inlineShortcuts=Object.fromEntries(Object.entries(mf.inlineShortcuts).filter(([k])=>!/^!?[A-Z]{2,}$/.test(k)));}catch(e){}
+  try{mf.inlineShortcuts=Object.fromEntries(Object.entries(mf.inlineShortcuts).filter(([k])=>!/^!?[A-Z]{2,}$/.test(k)&&!MM_SC_OFF.includes(k)));}catch(e){}
 }
 
 // © math.epi
