@@ -1,4 +1,4 @@
-/*! 數學式編輯器 math-editor v1.3.3
+/*! 數學式編輯器 math-editor v1.4.0
  * mathedu.tw @math.epi 提供　© 2026 math.epi　版權所有
  * 使用規則：可內嵌到任何網頁程式使用，但必須標示來源「mathedu.tw @math.epi 提供」（編輯器頁尾會固定顯示，請勿移除）；
  * 不得營利或商業使用，不得複製後當作自己的作品。程式碼裡標有「© math.epi」的註解請保留。
@@ -27,7 +27,7 @@ function h(tag,attrs,...kids){
 
 // © math.epi
 
-const MM_VER='1.3.3';
+const MM_VER='1.4.0';
 const MEC=Object.assign({
   fieldClass:'mm-target',
   store:'exam-mm-',
@@ -178,6 +178,7 @@ n 次方根 :: \sqrt[§]{}
 內積 :: \vv{§}\cdot\vv{}
 外積 :: \vv{§}\times\vv{}
 向量長度 :: \bigl|\vv{§}\bigr|
+平行（斜線） :: \mathrel{/\!/}
 ## 集合與邏輯
 屬於 :: \in
 不屬於 :: \notin
@@ -512,9 +513,9 @@ function mlClean(s){
 
 function mmGet(){return mlMode==='visual'&&mlEl?mlClean(mlEl.getValue('latex')):(mmDraftEl()?mmDraftEl().value:'');}
 
-function mmSetVal(s){const d=mmDraftEl();if(d)d.value=s;if(mlEl){try{mlEl.setValue(mlToField(s));}catch(e){}}}
+function mmSetVal(s){mmSlash=null;const d=mmDraftEl();if(d)d.value=s;if(mlEl){try{mlEl.setValue(mlToField(s));}catch(e){}}}
 
-function mmClearVal(){mmPerm=null;const d=mmDraftEl();if(d)d.value='';if(mlEl){try{mlEl.setValue('');}catch(e){}}}
+function mmClearVal(){mmPerm=null;mmSlash=null;const d=mmDraftEl();if(d)d.value='';if(mlEl){try{mlEl.setValue('');}catch(e){}}}
 
 function mmFocus(){if(mlMode==='visual'&&mlEl)mlEl.focus();else{const d=mmDraftEl();if(d)d.focus();}}
 
@@ -549,6 +550,25 @@ function mmSpaceAdds(mf,e){
   if(!(d>0))return true;
 
   for(let i=mf.position+1;i<=mf.lastOffset;i++){const up=mf.getElementInfo(i);if(up&&up.depth<d)return /^\\(left|[lr](paren|brack|brace)|[({\[|])/.test(up.latex||'');}
+  return false;
+}
+
+const MM_SLASH2='\\mathrel{/\\!/}';
+let mmSlash=null;
+
+function mmSlashPar(mf,e){
+  if(/^(?:Shift|Control|Alt|Meta|CapsLock)$/.test(e.key))return false;
+  const st=mmSlash;mmSlash=null;
+  if(e.key!=='/'||e.ctrlKey||e.metaKey||e.isComposing||mf.mode!=='math')return false;
+  const v=mf.getValue('latex');
+  if(st&&st.v!==v){
+    mf.executeCommand('undo');
+    if(mf.getValue('latex')!==st.v)mf.setValue(st.v);
+    mf.position=st.p;
+    mf.insert(MM_SLASH2,{format:'latex',selectionMode:'after'});
+    return true;
+  }
+  if(mf.selectionIsCollapsed)mmSlash={v,p:mf.position};
   return false;
 }
 
@@ -632,6 +652,7 @@ function mmBuildML(){
   mf.id='mmVis';mf.setAttribute('math-virtual-keyboard-policy','manual');mf.setAttribute('aria-label','公式輸入框');
   mf.addEventListener('input',()=>mmPrev());
   mf.addEventListener('keydown',e=>{
+    if(mmSlashPar(mf,e)){e.preventDefault();e.stopPropagation();mmPrev();mmMsg('已加到公式：平行（斜線）。');return;}
     if(e.key==='Enter'){
       if(e.ctrlKey||e.metaKey){e.preventDefault();e.stopPropagation();mmCommit(true);}
       else if(e.altKey){e.preventDefault();e.stopPropagation();mmCommit(false);}
@@ -643,6 +664,7 @@ function mmBuildML(){
     else if(mmSpaceAdds(mf,e)){e.preventDefault();e.stopPropagation();mf.insert('\\;',{format:'latex',selectionMode:'after'});mmPrev();}
   },true);
   mf.addEventListener('pointerdown',()=>{mmPerm=null;});
+  mmBox.addEventListener('pointerdown',()=>{mmSlash=null;},true);
   wrap.prepend(mf);mlEl=mf;
 
   // © math.epi
