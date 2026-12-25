@@ -1,4 +1,4 @@
-/*! 數學式編輯器 math-editor v1.4.0
+/*! 數學式編輯器 math-editor v1.5.0
  * mathedu.tw @math.epi 提供　© 2026 math.epi　版權所有
  * 使用規則：可內嵌到任何網頁程式使用，但必須標示來源「mathedu.tw @math.epi 提供」（編輯器頁尾會固定顯示，請勿移除）；
  * 不得營利或商業使用，不得複製後當作自己的作品。程式碼裡標有「© math.epi」的註解請保留。
@@ -27,7 +27,7 @@ function h(tag,attrs,...kids){
 
 // © math.epi
 
-const MM_VER='1.4.0';
+const MM_VER='1.5.0';
 const MEC=Object.assign({
   fieldClass:'mm-target',
   store:'exam-mm-',
@@ -179,6 +179,7 @@ n 次方根 :: \sqrt[§]{}
 外積 :: \vv{§}\times\vv{}
 向量長度 :: \bigl|\vv{§}\bigr|
 平行（斜線） :: \mathrel{/\!/}
+不平行 :: \npar
 ## 集合與邏輯
 屬於 :: \in
 不屬於 :: \notin
@@ -292,6 +293,14 @@ function mlTpl(t){
     return '\\begin{'+env+'}'+rows.join('\\\\')+'\\end{'+env+'}';
   });
   return mlToField(s);
+}
+
+// © math.epi
+const ML_NPAR='\\mathrel{\\mkern.5mu/\\mkern-7.9mu\\class{mm-npar}{\u2572}\\mkern-7.9mu/\\mkern.5mu}';
+const ML_NPAR_CSS='.mm-npar{position:relative;top:-.05em;font-size:.8em}.mm-npar *{font-family:KaTeX_AMS!important}';
+
+function mlNpar(mf){
+  try{mf.macros={...mf.macros,npar:ML_NPAR};mf.shadowRoot.append(h('style',{},ML_NPAR_CSS));}catch(e){}
 }
 let lastTa=null,mmReady=false,mmCat='recent',mmQuery='',mmRecent=[],mmBox=null,mmDisp=false,mmPT=0;
 try{mmRecent=JSON.parse(localStorage.getItem(MEC.recentKey)||'[]');}catch(e){mmRecent=[];}
@@ -505,6 +514,7 @@ function mlClean(s){
     .replace(/\\placeholder(\[[^\]]*\])?\{([^{}]*)\}/g,'$2')
     .replace(/\\vv\s+([A-Za-z0-9])/g,'\\vv{$1}')
     .replace(/\\left\|((?:[^{}\\|]|\\(?:vv|overrightarrow)\{[^{}]*\})*\\(?:vv|overrightarrow)\{[^{}]*\}(?:[^{}\\|]|\\(?:vv|overrightarrow)\{[^{}]*\})*)\\right\|/g,'\\bigl|$1\\bigr|')
+    .replace(/\\npar(?![A-Za-z])\s*/g,'\\npar ')
     .replace(/\\(d?frac)\s*(\d)\s*(\d)/g,'\\$1{$2}{$3}')
     .replace(/\\sqrt\s*(\d)(?![\d{])/g,'\\sqrt{$1}')
     .replace(/\\(overrightarrow|overline|overleftrightarrow|widehat)\s+([A-Za-z0-9])/g,'\\$1{$2}')
@@ -665,7 +675,7 @@ function mmBuildML(){
   },true);
   mf.addEventListener('pointerdown',()=>{mmPerm=null;});
   mmBox.addEventListener('pointerdown',()=>{mmSlash=null;},true);
-  wrap.prepend(mf);mlEl=mf;
+  wrap.prepend(mf);mlEl=mf;mlNpar(mf);
 
   // © math.epi
   mmVkApply();
