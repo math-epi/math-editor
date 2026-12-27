@@ -1,4 +1,4 @@
-/*! 數學式編輯器 math-editor v1.6.0
+/*! 數學式編輯器 math-editor v1.6.1
  * mathedu.tw @math.epi 提供　© 2026 math.epi　版權所有
  * 使用規則：可內嵌到任何網頁程式使用，但必須標示來源「mathedu.tw @math.epi 提供」（編輯器頁尾會固定顯示，請勿移除）；
  * 不得營利或商業使用，不得複製後當作自己的作品。程式碼裡標有「© math.epi」的註解請保留。
@@ -27,7 +27,7 @@ function h(tag,attrs,...kids){
 
 // © math.epi
 
-const MM_VER='1.6.0';
+const MM_VER='1.6.1';
 const MEC=Object.assign({
   fieldClass:'mm-target',
   store:'exam-mm-',
@@ -1258,6 +1258,7 @@ function mmAlBar(){
 var mmPrevSeq=0;
 
 function mmPrev(){
+  if(!mmBox)return;
 
   const seq=++mmPrevSeq;mmBox.querySelector('#mmErr').hidden=true;
   if(mlMode==='visual'&&mlEl){
