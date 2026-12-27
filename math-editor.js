@@ -276,6 +276,8 @@ function mmLoadML(){
   if(mlPromise)return mlPromise;
   mlState='loading';
   mlPromise=import(ML_URL).then(m=>{
+
+    try{window.mathVirtualKeyboard.addEventListener('geometrychange',()=>mmPlace(true));}catch(e){}
     const M=m.MathfieldElement||window.MathfieldElement;
     try{M.fontsDirectory=ML_FONTS;M.soundsDirectory=null;M.decimalSeparator='.';M.macros={...M.macros,vv:{def:'\\overrightharpoon{#1}',args:1}};}catch(e){}
     mlState='ready';return M;
@@ -1153,6 +1155,7 @@ function mmPut(l,t,w,hh){
 }
 
 // © math.epi
+let mmBot=0;
 function mmPlace(again){
   if(!mmBox||mmBox.hidden)return;
 
@@ -1163,7 +1166,9 @@ function mmPlace(again){
   const f=el&&mmFieldRect(el,lastTa,hi-lo);
 
   const need=(a,b)=>f.t<a?f.t-a:f.t+f.h>b?f.t+f.h-b:0;
-  if(again&&f){
+
+  const same=B===mmBot;mmBot=B;
+  if(again&&f&&same){
     const r=mmBox.getBoundingClientRect();
     if((r.left>=f.r||r.right<=f.l||r.top>=f.t+f.h||r.bottom<=f.t)&&!need(lo,hi))return;
   }
@@ -1409,7 +1414,6 @@ position:fixed;right:12px;bottom:calc(var(--stagebar,0px) + 8px);z-index:40;widt
   const ownTheme=()=>{try{return localStorage.getItem(MEC.store+'theme')||th;}catch(e){return th;}};
   const syncTheme=()=>{const v=ownTheme();setTheme(v?v==='dark':document.documentElement.classList.contains('dark'),false);};
   window.addEventListener('apptheme',syncTheme);syncTheme();mmZoomApply();
-  try{window.mathVirtualKeyboard&&window.mathVirtualKeyboard.addEventListener('geometrychange',()=>mmPlace(true));}catch(e){}
   mmCat=mmPanelItems(0).length?'p1':mmRecent.length?'recent':'c0';
   setTimeout(mmCheckUpdate,3000);
 }
