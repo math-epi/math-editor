@@ -1364,7 +1364,7 @@ position:fixed;right:12px;bottom:calc(var(--stagebar,0px) + 8px);z-index:40;widt
   search.oninput=()=>{mmQuery=search.value;mmRender();};
   const mode=h('select',{id:'mmMode','aria-label':'公式符號'},h('option',{value:'auto'},MM_PAREN?'自動加 \\(…\\)':'自動加 $'),h('option',{value:'inline'},MM_PAREN?'行內 \\(…\\)':'行內 $…$'),h('option',{value:'display'},MM_PAREN?'獨立 \\[…\\]':'獨立 $$…$$'),h('option',{value:'raw'},MM_PAREN?'不加符號':'不加 $'));
   mode.title='插入時要不要加 $：\n自動加 $＝依游標位置判斷\n行內＝放在句子中間\n獨立＝單獨一行置中\n不加 $＝游標已在公式內';
-  const draft=h('textarea',{id:'mmDraft',rows:2,spellcheck:false,placeholder:'在這裡輸入公式，例如 2x^2+y=1；也可以按下方符號。',oninput:mmDraftChanged});
+  const draft=h('textarea',{id:'mmDraft',rows:2,spellcheck:false,placeholder:'在這裡輸入公式，例如 2x^2+y=1；也可以按上方符號。',oninput:mmDraftChanged});
   const pv=h('div',{id:'mmPrev',class:'mm-pv empty'},'（公式預覽會顯示在這裡）');
   const er=h('div',{id:'mmErr',class:'mm-err',hidden:true});
   const K1=IS_MAC?'⌘+Enter':'Ctrl+Enter',K2=KEY_ALT+'+Enter';
