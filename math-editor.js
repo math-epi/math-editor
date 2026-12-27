@@ -304,6 +304,19 @@ const ML_NPAR_CSS='.mm-npar{position:relative;top:-.05em;font-size:.8em}.mm-npar
 function mlNpar(mf){
   try{mf.macros={...mf.macros,npar:ML_NPAR};mf.shadowRoot.append(h('style',{},ML_NPAR_CSS));}catch(e){}
 }
+
+// © math.epi
+function mlKeepRow(mf){
+  const fix=o=>{
+    if(Array.isArray(o))return o.map(fix);
+    if(!o||typeof o!=='object')return o;
+    const r={};for(const k in o)r[k]=fix(o[k]);
+    const w=o.type==='array'&&Array.isArray(o.array)&&o.array[o.array.length-1];
+    if(w&&w.length===1&&(!w[0].length||(w[0].length===1&&w[0][0].type==='first')))r.array.push(fix(w));
+    return r;
+  };
+  try{const m=mf._mathfield.model,set=m.setState;m.setState=function(st,opt){let t=st;try{t={...st,content:fix(st.content)};}catch(e){}return set.call(this,t,opt);};}catch(e){}
+}
 let lastTa=null,mmReady=false,mmCat='recent',mmQuery='',mmRecent=[],mmBox=null,mmDisp=false,mmPT=0;
 try{mmRecent=JSON.parse(localStorage.getItem(MEC.recentKey)||'[]');}catch(e){mmRecent=[];}
 
@@ -551,9 +564,32 @@ function mlClean0(s){
     .replace(/^\s*\\begin\{(?:aligned|gathered)\}((?:(?!\\\\|\\begin|\\end|\\&).)*)\\end\{(?:aligned|gathered)\}\s*$/,(m,t)=>t.replace(/\s*&\s*/g,'').trim());
 }
 
-function mmGet(){return mlMode==='visual'&&mlEl?mmTagOut(mlClean(mlEl.getValue('latex'))):(mmDraftEl()?mmDraftEl().value:'');}
+var mmSame='';
+function mmSysOut(s){
+  if(s===mmSame)return s;
+  for(let at=s.length;(at=s.lastIndexOf('\\begin{cases}',at-1))>=0;){
+    let d=0,end=-1;const re=/\\(begin|end)\{cases\}/g;re.lastIndex=at;
+    for(let t;(t=re.exec(s));)if(!(d+=t[1]==='begin'?1:-1)){end=re.lastIndex;break;}
+    const P=end>0&&mmTagParse(s.slice(at,end));
+    if(P&&P.rows.length>1&&P.rows.every(w=>w.length===1)&&P.seps.every(x=>x.trim()==='\\\\'))
+      s=s.slice(0,at)+'\\left\\{\\begin{aligned}'+P.rows.map(w=>' & '+w[0].replace(/^(?:[-+]|\\(?:pm|mp)(?![A-Za-z]))/,'{$&}')).join('\\\\[4pt]')+'\\end{aligned}\\right.'+s.slice(end);
+    if(!at)break;
+  }
+  return s;
+}
 
-function mmSetVal(s){mmSlash=null;mmAl=null;mmPick=null;const d=mmDraftEl();if(d)d.value=s;const v=mmTagIn(s);if(mlEl){try{mlEl.setValue(mlToField(v));}catch(e){}}}
+function mmGet(){return mlMode==='visual'&&mlEl?mmTagOut(mmSysOut(mlClean(mlEl.getValue('latex')))):(mmDraftEl()?mmDraftEl().value:'');}
+
+function mmFill(s){
+  mmSame='';
+  try{
+    mlEl.setValue(mlToField(mmTagIn(s)));mmSame=mlClean(mlEl.getValue('latex'));
+    const L=mmLines(),w=L&&L.alone&&L.env.rows[L.env.rows.length-1];
+    if(w)mlEl.position=L.m.offsetOf((w.filter(c=>!mmVoid(c)).pop()||w[0]).slice(-1)[0]);
+  }catch(e){}
+}
+
+function mmSetVal(s){mmSlash=null;mmAl=null;mmPick=null;const d=mmDraftEl();if(d)d.value=s;if(mlEl)mmFill(s);else mmTagIn(s);}
 
 function mmClearVal(){mmPerm=null;mmSlash=null;mmLine=false;mmAl={m:'eq'};mmAlK=0;mmPick=null;mmTag=null;const d=mmDraftEl();if(d)d.value='';if(mlEl){try{mlEl.setValue('');}catch(e){}}}
 
@@ -567,7 +603,7 @@ function mmSetMode(m,auto){
     return;
   }
   const d=mmDraftEl();
-  if(m==='visual'&&mlEl){mmSlash=null;mmAl=null;mlEl.setValue(mlToField(mmTagIn(d.value)));}
+  if(m==='visual'&&mlEl){mmSlash=null;mmAl=null;mmFill(d.value);}
   else if(m==='text'&&mlEl&&mlMode==='visual'){d.value=mmGet();}
   mlMode=m;
   if(!auto){try{localStorage.setItem(MEC.store+'mode',m);}catch(e){}}
@@ -724,7 +760,7 @@ function mmBuildML(){
   mf.addEventListener('focusout',()=>{if(mmPick){mmPick=null;mmAlBar();}});
   mf.addEventListener('scroll',mmAlBar);
   mmBox.addEventListener('pointerdown',()=>{mmSlash=null;},true);
-  wrap.prepend(mf);mlEl=mf;mlNpar(mf);mmZoomApply();
+  wrap.prepend(mf);mlEl=mf;mlNpar(mf);mlKeepRow(mf);mmZoomApply();
 
   // © math.epi
   mmVkApply();
