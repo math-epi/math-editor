@@ -14,6 +14,21 @@ mathedu.tw @math.epi 提供。可嵌進任何網頁的數學式輸入元件：�
 ## 最快的用法
 看 [`demo.html`](demo.html)：設好 MathJax、載入 `math-editor.js`、輸入欄加 `class="mm-target"`，點欄位按 Alt+M 就會開。
 
+## 網頁的 MathJax 要定義的巨集
+編輯器會輸出兩個自訂指令，顯示公式的網頁要在 `tex.macros` 定義，否則會顯示錯誤：
+- `\vv{AB}`：向量（半箭頭）
+- `\npar`：不平行，斜的 // 加一撇反斜線（v1.5.0 起）
+
+MathJax 4＋STIX2 字型（和 `demo.html` 相同）：
+```js
+vv:['\\overset{\\mmlToken{mo}[stretchy="true"]{⇀}}{#1}',1],
+npar:'\\mathrel{\\mkern.5mu/\\mkern-7.68mu\\raise.052em{\\mmlToken{mi}[mathvariant="normal" mathsize="80%"]{⟍}}\\mkern-7.68mu/\\mkern.5mu}'
+```
+MathJax 3 預設字型的 `\npar`：
+```js
+npar:'\\mathrel{\\mkern.5mu/\\mkern-7.9mu\\raise.05em{\\mmlToken{mi}[mathvariant="-tex-variant" mathsize="80%"]{\u2572}}\\mkern-7.9mu/\\mkern.5mu}'
+```
+
 ## 載入方式
 - 用網址載入（建議，主版號內自動更新）：
   `https://cdn.jsdelivr.net/gh/math-epi/math-editor@1/math-editor.js`

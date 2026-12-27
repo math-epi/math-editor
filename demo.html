@@ -6,8 +6,8 @@
 <title>數學式編輯器 試用頁</title>
 <style>body{font-family:system-ui,'PingFang TC','Noto Sans TC','Microsoft JhengHei',sans-serif;margin:24px;max-width:900px;line-height:1.7}textarea,input[type=text]{width:100%;font:inherit;padding:8px;box-sizing:border-box}</style>
 <script>
-/* 編輯器預覽用 MathJax；\vv 是向量箭頭的巨集，請一併設定 */
-window.MathJax={loader:{load:['[tex]/enclose','[tex]/mathtools'],paths:{'mathjax-stix2':'https://cdn.jsdelivr.net/npm/@mathjax/mathjax-stix2-font@4.1.3'}},tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']],processEnvironments:true,packages:{'[+]':['enclose','mathtools']},macros:{vv:['\\overset{\\mmlToken{mo}[stretchy="true"]{⇀}}{#1}',1]}},output:{font:'mathjax-stix2',fontPath:'https://cdn.jsdelivr.net/npm/@mathjax/mathjax-stix2-font@4.1.3'},svg:{fontCache:'none'},options:{enableMenu:false},startup:{typeset:false}};
+/* 編輯器預覽用 MathJax；\vv（向量箭頭）、\npar（不平行）是巨集，請一併設定 */
+window.MathJax={loader:{load:['[tex]/enclose','[tex]/mathtools'],paths:{'mathjax-stix2':'https://cdn.jsdelivr.net/npm/@mathjax/mathjax-stix2-font@4.1.3'}},tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']],processEnvironments:true,packages:{'[+]':['enclose','mathtools']},macros:{vv:['\\overset{\\mmlToken{mo}[stretchy="true"]{⇀}}{#1}',1],npar:'\\mathrel{\\mkern.5mu/\\mkern-7.68mu\\raise.052em{\\mmlToken{mi}[mathvariant="normal" mathsize="80%"]{⟍}}\\mkern-7.68mu/\\mkern.5mu}'}},output:{font:'mathjax-stix2',fontPath:'https://cdn.jsdelivr.net/npm/@mathjax/mathjax-stix2-font@4.1.3'},svg:{fontCache:'none'},options:{enableMenu:false},startup:{typeset:false}};
 </script>
 <script async src="https://cdn.jsdelivr.net/npm/mathjax@4.1.3/tex-svg-nofont.js" onload="window.__mjReady&&window.__mjReady()"></script>
 </head>

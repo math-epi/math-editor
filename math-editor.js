@@ -178,6 +178,8 @@ n 次方根 :: \sqrt[§]{}
 內積 :: \vv{§}\cdot\vv{}
 外積 :: \vv{§}\times\vv{}
 向量長度 :: \bigl|\vv{§}\bigr|
+平行（斜線） :: \mathrel{/\!/}
+不平行 :: \npar
 ## 集合與邏輯
 屬於 :: \in
 不屬於 :: \notin
@@ -293,6 +295,14 @@ function mlTpl(t){
     return '\\begin{'+env+'}'+rows.join('\\\\')+'\\end{'+env+'}';
   });
   return mlToField(s);
+}
+
+// © math.epi
+const ML_NPAR='\\mathrel{\\mkern.5mu/\\mkern-7.9mu\\class{mm-npar}{\u2572}\\mkern-7.9mu/\\mkern.5mu}';
+const ML_NPAR_CSS='.mm-npar{position:relative;top:-.05em;font-size:.8em}.mm-npar *{font-family:KaTeX_AMS!important}';
+
+function mlNpar(mf){
+  try{mf.macros={...mf.macros,npar:ML_NPAR};mf.shadowRoot.append(h('style',{},ML_NPAR_CSS));}catch(e){}
 }
 let lastTa=null,mmReady=false,mmCat='recent',mmQuery='',mmRecent=[],mmBox=null,mmDisp=false,mmPT=0;
 try{mmRecent=JSON.parse(localStorage.getItem(MEC.recentKey)||'[]');}catch(e){mmRecent=[];}
@@ -531,6 +541,7 @@ function mlClean0(s){
     .replace(/\\placeholder(\[[^\]]*\])?\{([^{}]*)\}/g,'$2')
     .replace(/\\vv\s+([A-Za-z0-9])/g,'\\vv{$1}')
     .replace(/\\left\|((?:[^{}\\|]|\\(?:vv|overrightarrow)\{[^{}]*\})*\\(?:vv|overrightarrow)\{[^{}]*\}(?:[^{}\\|]|\\(?:vv|overrightarrow)\{[^{}]*\})*)\\right\|/g,'\\bigl|$1\\bigr|')
+    .replace(/\\npar(?![A-Za-z])\s*/g,'\\npar ')
     .replace(/\\(d?frac)\s*(\d)\s*(\d)/g,'\\$1{$2}{$3}')
     .replace(/\\sqrt\s*(\d)(?![\d{])/g,'\\sqrt{$1}')
     .replace(/\\(overrightarrow|overline|overleftrightarrow|widehat)\s+([A-Za-z0-9])/g,'\\$1{$2}')
@@ -542,9 +553,9 @@ function mlClean0(s){
 
 function mmGet(){return mlMode==='visual'&&mlEl?mlClean(mlEl.getValue('latex')):(mmDraftEl()?mmDraftEl().value:'');}
 
-function mmSetVal(s){mmAl=null;mmPick=null;const d=mmDraftEl();if(d)d.value=s;if(mlEl){try{mlEl.setValue(mlToField(s));}catch(e){}}}
+function mmSetVal(s){mmSlash=null;mmAl=null;mmPick=null;const d=mmDraftEl();if(d)d.value=s;if(mlEl){try{mlEl.setValue(mlToField(s));}catch(e){}}}
 
-function mmClearVal(){mmPerm=null;mmLine=false;mmAl={m:'eq'};mmPick=null;const d=mmDraftEl();if(d)d.value='';if(mlEl){try{mlEl.setValue('');}catch(e){}}}
+function mmClearVal(){mmPerm=null;mmSlash=null;mmLine=false;mmAl={m:'eq'};mmPick=null;const d=mmDraftEl();if(d)d.value='';if(mlEl){try{mlEl.setValue('');}catch(e){}}}
 
 function mmFocus(){if(mlMode==='visual'&&mlEl)mlEl.focus();else{const d=mmDraftEl();if(d)d.focus();}}
 
@@ -556,7 +567,7 @@ function mmSetMode(m,auto){
     return;
   }
   const d=mmDraftEl();
-  if(m==='visual'&&mlEl){mmAl=null;mlEl.setValue(mlToField(d.value));}
+  if(m==='visual'&&mlEl){mmSlash=null;mmAl=null;mlEl.setValue(mlToField(d.value));}
   else if(m==='text'&&mlEl&&mlMode==='visual'){d.value=mlClean(mlEl.getValue('latex'));}
   mlMode=m;
   if(!auto){try{localStorage.setItem(MEC.store+'mode',m);}catch(e){}}
@@ -580,6 +591,26 @@ function mmSpaceAdds(mf,e){
   if(!(d>0))return true;
 
   for(let i=mf.position+1;i<=mf.lastOffset;i++){const up=mf.getElementInfo(i);if(up&&up.depth<d)return /^\\(left|[lr](paren|brack|brace)|[({\[|])/.test(up.latex||'');}
+  return false;
+}
+
+const MM_SLASH2='\\mathrel{/\\!/}';
+let mmSlash=null;
+
+function mmSlashPar(mf,e){
+  if(/^(?:Shift|Control|Alt|Meta|CapsLock)$/.test(e.key))return false;
+  const st=mmSlash;mmSlash=null;
+  if(e.key!=='/'||e.ctrlKey||e.metaKey||e.isComposing||mf.mode!=='math')return false;
+  const v=mf.getValue('latex');
+  if(st&&st.v!==v){
+    mf.executeCommand('undo');
+    if(mf.getValue('latex')!==st.v)mf.setValue(st.v);
+    if(st.s)mf.selection=st.s;else mf.position=st.p;
+    mf.insert(MM_SLASH2,{format:'latex',selectionMode:'after'});
+    return true;
+  }
+  if(mf.selectionIsCollapsed)mmSlash={v,p:mf.position};
+  else if(/^\\placeholder\{\}$/.test(mf.getValue(mf.selection,'latex')))mmSlash={v,p:mf.position,s:mf.selection};
   return false;
 }
 
@@ -665,6 +696,7 @@ function mmBuildML(){
   mf.id='mmVis';mf.setAttribute('math-virtual-keyboard-policy','manual');mf.setAttribute('aria-label','公式輸入框');
   mf.addEventListener('input',()=>mmPrev());mf.addEventListener('selection-change',mmMatrix);
   mf.addEventListener('keydown',e=>{
+    if(mmSlashPar(mf,e)){e.preventDefault();e.stopPropagation();mmPrev();mmMsg('已加到公式：平行（斜線）。');return;}
 
     if(e.key==='Enter'&&(e.isComposing||e.keyCode===229||(mf.mode==='latex'&&!e.ctrlKey&&!e.metaKey&&!e.altKey)))return;
     if(e.key==='Enter'){
@@ -683,7 +715,8 @@ function mmBuildML(){
   },true);
   mf.addEventListener('pointerdown',e=>{mmPerm=null;if(mmPickAt(e)){e.preventDefault();e.stopImmediatePropagation();}},true);
   mf.addEventListener('scroll',mmAlBar);
-  wrap.prepend(mf);mlEl=mf;mmZoomApply();
+  mmBox.addEventListener('pointerdown',()=>{mmSlash=null;},true);
+  wrap.prepend(mf);mlEl=mf;mlNpar(mf);mmZoomApply();
 
   // © math.epi
   mmVkApply();
