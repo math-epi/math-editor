@@ -1,4 +1,4 @@
-/*! 數學式編輯器 math-editor v1.3.3
+/*! 數學式編輯器 math-editor v1.6.0
  * mathedu.tw @math.epi 提供　© 2026 math.epi　版權所有
  * 使用規則：可內嵌到任何網頁程式使用，但必須標示來源「mathedu.tw @math.epi 提供」（編輯器頁尾會固定顯示，請勿移除）；
  * 不得營利或商業使用，不得複製後當作自己的作品。程式碼裡標有「© math.epi」的註解請保留。
@@ -27,7 +27,7 @@ function h(tag,attrs,...kids){
 
 // © math.epi
 
-const MM_VER='1.3.3';
+const MM_VER='1.6.0';
 const MEC=Object.assign({
   fieldClass:'mm-target',
   store:'exam-mm-',
@@ -144,7 +144,7 @@ n 次方根 :: \sqrt[§]{}
 反餘弦 :: \arccos §
 反正切 :: \arctan §
 對數（底數） :: \log_{§}{}
-常用對數 :: \log_{10} §
+常用對數 :: \log §
 自然對數 :: \ln §
 指數 e :: e^{§}
 極限 :: \lim_{§ \to }
@@ -178,6 +178,8 @@ n 次方根 :: \sqrt[§]{}
 內積 :: \vv{§}\cdot\vv{}
 外積 :: \vv{§}\times\vv{}
 向量長度 :: \bigl|\vv{§}\bigr|
+平行（斜線） :: \mathrel{/\!/}
+不平行 :: \npar
 ## 集合與邏輯
 屬於 :: \in
 不屬於 :: \notin
@@ -276,6 +278,8 @@ function mmLoadML(){
   if(mlPromise)return mlPromise;
   mlState='loading';
   mlPromise=import(ML_URL).then(m=>{
+
+    try{window.mathVirtualKeyboard.addEventListener('geometrychange',()=>mmPlace(true));}catch(e){}
     const M=m.MathfieldElement||window.MathfieldElement;
     try{M.fontsDirectory=ML_FONTS;M.soundsDirectory=null;M.decimalSeparator='.';M.macros={...M.macros,vv:{def:'\\overrightharpoon{#1}',args:1}};}catch(e){}
     mlState='ready';return M;
@@ -291,6 +295,27 @@ function mlTpl(t){
     return '\\begin{'+env+'}'+rows.join('\\\\')+'\\end{'+env+'}';
   });
   return mlToField(s);
+}
+
+// © math.epi
+const ML_NPAR='\\mathrel{\\mkern.5mu/\\mkern-7.9mu\\class{mm-npar}{\u2572}\\mkern-7.9mu/\\mkern.5mu}';
+const ML_NPAR_CSS='.mm-npar{position:relative;top:-.05em;font-size:.8em}.mm-npar *{font-family:KaTeX_AMS!important}';
+
+function mlNpar(mf){
+  try{mf.macros={...mf.macros,npar:ML_NPAR};mf.shadowRoot.append(h('style',{},ML_NPAR_CSS));}catch(e){}
+}
+
+// © math.epi
+function mlKeepRow(mf){
+  const fix=o=>{
+    if(Array.isArray(o))return o.map(fix);
+    if(!o||typeof o!=='object')return o;
+    const r={};for(const k in o)r[k]=fix(o[k]);
+    const w=o.type==='array'&&Array.isArray(o.array)&&o.array[o.array.length-1];
+    if(w&&w.length===1&&(!w[0].length||(w[0].length===1&&w[0][0].type==='first')))r.array.push(fix(w));
+    return r;
+  };
+  try{const m=mf._mathfield.model,set=m.setState;m.setState=function(st,opt){let t=st;try{t={...st,content:fix(st.content)};}catch(e){}return set.call(this,t,opt);};}catch(e){}
 }
 let lastTa=null,mmReady=false,mmCat='recent',mmQuery='',mmRecent=[],mmBox=null,mmDisp=false,mmPT=0;
 try{mmRecent=JSON.parse(localStorage.getItem(MEC.recentKey)||'[]');}catch(e){mmRecent=[];}
@@ -440,7 +465,7 @@ document.addEventListener('keydown',e=>{
   if(mmBox&&!mmBox.hidden&&mmBox.contains(e.target)){
     if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();mmCommit(true);}
     else if(e.key==='Enter'&&e.altKey){e.preventDefault();mmCommit(false);}
-    else if(e.key==='Escape'){e.preventDefault();closeMM();if(lastTa&&document.contains(lastTa))lastTa.focus();}
+    else if(e.key==='Escape'){e.preventDefault();if(mmPickEnd())return;closeMM();if(lastTa&&document.contains(lastTa))lastTa.focus();}
   }
 });
 document.addEventListener('focusin',e=>{const t=(e.target&&e.target._rteTa)||e.target;if(isTarget(t))lastTa=t;});
@@ -451,6 +476,11 @@ function mmShow(it){
   let s=it.t.replace(/§/g,'\\square').replace(/\{\}/g,'{\\square}').replace(/\n/g,' ');
   if(/^[\^_]/.test(s))s='\\square'+s;
   return s;
+}
+
+function mmIcon(it){
+  if(it.show)return it.show;
+  return mmShow(it).replace(/\\dfrac/g,'\\tfrac').replace(/(\\begin\{[a-z*]+\})([\s\S]*?)(\\end)/g,(m,a,b,c)=>a+b.split('\\\\').map(r=>r.split('&').map(x=>x.trim()||'\\square').join('&')).join('\\\\')+c);
 }
 let mmEdit=null;
 
@@ -480,7 +510,13 @@ function mathRangeAt(v,pos){
   return null;
 }
 
-function mmMsg(t,bad){const m=mmBox&&mmBox.querySelector('.mm-f');if(m){m.textContent=t;m.style.color=bad?'var(--danger)':'';}}
+let mmMsgT=0;
+function mmMsg(t,bad){
+  const m=mmBox&&mmBox.querySelector('.mm-f');if(!m)return;
+  m.textContent=t;m.style.color=bad?'var(--danger)':'';
+
+  const f=m.parentElement;f.classList.add('msg');clearTimeout(mmMsgT);mmMsgT=setTimeout(()=>f.classList.remove('msg'),6000);
+}
 
 function mmDraftEl(){return mmBox&&mmBox.querySelector('#mmDraft');}
 
@@ -498,23 +534,128 @@ function mlStd(s){
 }
 
 // © math.epi
-function mlClean(s){
+function mlClean(s){return mmRowGap(mlClean0(s));}
+
+function mmRowGap(s){
+  s=s.replace(/(\\\\\[-?[\d.]+) (?=[a-z]{2}\])/g,'$1');
+  if(!/\\begin\{(?:aligned|gathered)\}/.test(s))return s;
+  const st=[];
+  return s.replace(/\\begin\{([^{}]*)\}|\\end\{[^{}]*\}|\\\\(\s*\[)?|\\[\s\S]|[{}]/g,(m,env,own)=>{
+    if(env!==undefined||m==='{')st.push(env||m);
+    else if(m.startsWith('\\end{')||m==='}')st.pop();
+    else if(m==='\\\\'&&!own&&/^(?:aligned|gathered)$/.test(st[st.length-1]))return '\\\\[4pt]';
+    return m;
+  });
+}
+
+function mlClean0(s){
   return mlStd(s).replace(/\\(?:vec|overrightharpoon)(?![A-Za-z])/g,'\\vv').replace(/\\overset\{\\rightharpoonup\}\{/g,'\\vv{').replace(/\\bm\{/g,'\\mathbf{').replace(/\\operatorname\{\\mathrm\{(\w+)\}\}/g,'\\operatorname{$1}').replace(/\\middle\{\|\}/g,'\\middle|')
     .replace(/(\\vv)\\placeholder(\[[^\]]*\])?\{\}/g,'$1{}')
     .replace(/\\placeholder(\[[^\]]*\])?\{([^{}]*)\}/g,'$2')
     .replace(/\\vv\s+([A-Za-z0-9])/g,'\\vv{$1}')
     .replace(/\\left\|((?:[^{}\\|]|\\(?:vv|overrightarrow)\{[^{}]*\})*\\(?:vv|overrightarrow)\{[^{}]*\}(?:[^{}\\|]|\\(?:vv|overrightarrow)\{[^{}]*\})*)\\right\|/g,'\\bigl|$1\\bigr|')
+    .replace(/\\npar(?![A-Za-z])\s*/g,'\\npar ')
+    .replace(/\\log\s*_\{\s*\}\s*/g,'\\log ')
     .replace(/\\(d?frac)\s*(\d)\s*(\d)/g,'\\$1{$2}{$3}')
     .replace(/\\sqrt\s*(\d)(?![\d{])/g,'\\sqrt{$1}')
     .replace(/\\(overrightarrow|overline|overleftrightarrow|widehat)\s+([A-Za-z0-9])/g,'\\$1{$2}')
-    .replace(/\\\\\s*(?=\\end\{)/g,'');
+    .replace(/\\\\\s*(?=\\end\{)/g,'')
+
+    .replace(/(?:\\\\(?:\s*\[[^\]]*\])?[\s&]*)+(?=\\end\{(?:aligned|gathered|cases)\})/g,'')
+    .replace(/^\s*\\begin\{(?:aligned|gathered)\}((?:(?!\\\\|\\begin|\\end|\\&).)*)\\end\{(?:aligned|gathered)\}\s*$/,(m,t)=>t.replace(/\s*&\s*/g,'').trim());
 }
 
-function mmGet(){return mlMode==='visual'&&mlEl?mlClean(mlEl.getValue('latex')):(mmDraftEl()?mmDraftEl().value:'');}
+var mmSame='';
+function mmSysOut(s){
+  if(s===mmSame)return s;
+  for(let at=s.length;(at=s.lastIndexOf('\\begin{cases}',at-1))>=0;){
+    let d=0,end=-1;const re=/\\(begin|end)\{cases\}/g;re.lastIndex=at;
+    for(let t;(t=re.exec(s));)if(!(d+=t[1]==='begin'?1:-1)){end=re.lastIndex;break;}
+    const P=end>0&&mmTagParse(s.slice(at,end));
+    if(P&&P.rows.length>1&&P.rows.every(w=>w.length===1)&&P.seps.every(x=>x.trim()==='\\\\'))
+      s=s.slice(0,at)+'\\left\\{\\begin{aligned}'+P.rows.map(w=>' & '+w[0].replace(/^(?:[-+]|\\(?:pm|mp)(?![A-Za-z]))/,'{$&}')).join('\\\\[4pt]')+'\\end{aligned}\\right.'+s.slice(end);
+    if(!at)break;
+  }
+  return s;
+}
 
-function mmSetVal(s){const d=mmDraftEl();if(d)d.value=s;if(mlEl){try{mlEl.setValue(mlToField(s));}catch(e){}}}
+function mmGet(){return mlMode==='visual'&&mlEl?mmBkOut(mmCur()):(mmDraftEl()?mmDraftEl().value:'');}
 
-function mmClearVal(){mmPerm=null;const d=mmDraftEl();if(d)d.value='';if(mlEl){try{mlEl.setValue('');}catch(e){}}}
+const mmCur=()=>mmTagOut(mmSysOut(mlClean(mlEl.getValue('latex'))));
+
+// © math.epi
+var mmBk=null;
+const MM_BK_GAP='\\\\[8pt]';
+
+function mmBkOut(cur){
+  if(!mmBk)return cur;
+  mmBk.list[mmBk.at]=cur;
+  if(mmBk.src&&mmBk.list.join('\n')===mmBk.was)return mmBk.src;
+  const a=mmBk.list.filter(x=>x.trim());if(a.length<2)return a[0]||'';
+  return '\\begin{aligned}'+a.map(x=>' & '+x.trim().replace(/^[-+]/,'{$&}')).join(MM_BK_GAP)+'\\end{aligned}';
+}
+
+function mmBkIn(s){
+  const P=mmTagParse(s);
+  if(!P||P.l||P.env!=='aligned'||P.rows.length<2||!P.rows.every(w=>w.length===2&&!w[0]&&w[1])||!P.seps.every(x=>x.replace(/\s/g,'')===MM_BK_GAP))return null;
+  return P.rows.map(w=>w[1].replace(/^\{([-+])\}/,'$1'));
+}
+
+function mmBkGo(i){
+  mmBk.list[mmBk.at]=mmCur();
+  const n=mmBk.list.slice(0,i).filter(x=>!x.trim()).length;mmBk.list=mmBk.list.filter((x,j)=>j===i||x.trim());
+  mmBk.at=i-n;mmSlash=null;mmAl=null;mmPick=null;mmPerm=null;mmLogG=false;mmLogT=0;mmFill1(mmBk.list[mmBk.at]);
+  if(mmBk.list.length<2)mmBk=null;
+  mmPrev();mmFocus();
+}
+
+function mmBkAdd(){
+  const cur=mmCur();if(!cur.trim()){mmFocus();return;}
+  let next=null;
+  if(mmTag){const P=mmTagParse(mlClean(mlEl.getValue('latex'))),n=P?mmTagList(P.rows.map(w=>w.some(Boolean))).filter(Boolean).length:0;if(n&&mmTag.s+n<=20)next={k:mmTag.k,s:mmTag.s+n,off:[]};}
+  if(!mmBk)mmBk={list:[cur],at:0,src:'',was:''};
+  mmBk.list[mmBk.at]=cur;mmBk.list.splice(++mmBk.at,0,'');
+  mmSlash=null;mmPick=null;mmPerm=null;mmLogG=false;mmLogT=0;mmAl={m:'eq'};mmAlK=0;mmSame='';mlEl.setValue('');mmTag=next;
+  mmPrev();mmFocus();mmMsg('已在下面加一組。點上面的式子可以回去改；不要這一組時，空白時按 Backspace。');
+}
+
+function mmBkBack(){
+  if(!mmBk||mmCur().trim()||mlEl._mathfield.model.lastOffset>0)return false;
+  mmBkGo(mmBk.at?mmBk.at-1:1);return true;
+}
+
+function mmBkDraw(){
+  const up=mmBox.querySelector('#mmUp'),dn=mmBox.querySelector('#mmDn'),add=mmBox.querySelector('#mmMore');if(!up||!mlEl)return;
+  mmLogTip();
+  add.hidden=!(mmBk||/\\begin\{/.test(mlEl.getValue('latex')));
+  [[up,mmBk?mmBk.list.slice(0,mmBk.at):[],0],[dn,mmBk?mmBk.list.slice(mmBk.at+1):[],mmBk?mmBk.at+1:0]].forEach(([box,list,from])=>{
+    const key=from+'\n'+list.join('\n');box.hidden=!list.length;if(box.dataset.k===key)return;box.dataset.k=key;
+    box.replaceChildren(...list.map((x,i)=>{
+      const b=h('button',{type:'button',title:'點一下修改這一組','aria-label':'修改第 '+(from+i+1)+' 組式子',onmousedown:e=>e.preventDefault(),onclick:()=>mmBkGo(from+i)},x);
+      try{if(window.MathJax&&MathJax.tex2svgPromise)MathJax.tex2svgPromise(x,{display:true}).then(n=>{b.replaceChildren(n);if(box===up)box.scrollTop=box.scrollHeight;}).catch(()=>{});}catch(e){}
+      return b;
+    }));
+  });
+}
+
+function mmFill(s){
+  const a=mmBkIn(s);mmBk=null;if(!a){mmFill1(s);return;}
+  const list=a.map(x=>{mmFill1(x);return mmCur();});
+  mmBk={list,at:a.length-1,src:s,was:list.join('\n')};
+}
+
+function mmFill1(s){
+  mmSame='';
+  try{
+    mlEl.setValue(mlToField(mmTagIn(s)));mmSame=mlClean(mlEl.getValue('latex'));
+    const L=mmLines(),w=L&&L.alone&&L.env.rows[L.env.rows.length-1];
+    if(w)mlEl.position=L.m.offsetOf((w.filter(c=>!mmVoid(c)).pop()||w[0]).slice(-1)[0]);
+  }catch(e){}
+}
+
+function mmSetVal(s){mmSlash=null;mmAl=null;mmPick=null;const d=mmDraftEl();if(d)d.value=s;if(mlEl)mmFill(s);else mmTagIn(s);}
+
+function mmClearVal(){mmPerm=null;mmSlash=null;mmLine=false;mmAl={m:'eq'};mmAlK=0;mmPick=null;mmTag=null;mmBk=null;const d=mmDraftEl();if(d)d.value='';if(mlEl){try{mlEl.setValue('');}catch(e){}}}
 
 function mmFocus(){if(mlMode==='visual'&&mlEl)mlEl.focus();else{const d=mmDraftEl();if(d)d.focus();}}
 
@@ -526,8 +667,8 @@ function mmSetMode(m,auto){
     return;
   }
   const d=mmDraftEl();
-  if(m==='visual'&&mlEl){mlEl.setValue(mlToField(d.value));}
-  else if(m==='text'&&mlEl&&mlMode==='visual'){d.value=mlClean(mlEl.getValue('latex'));}
+  if(m==='visual'&&mlEl){mmSlash=null;mmAl=null;mmFill(d.value);}
+  else if(m==='text'&&mlEl&&mlMode==='visual'){d.value=mmGet();}
   mlMode=m;
   if(!auto){try{localStorage.setItem(MEC.store+'mode',m);}catch(e){}}
   mmApplyMode();mmPrev();mmFocus();
@@ -539,6 +680,7 @@ function mmApplyMode(){
   const vis=mlMode==='visual'&&!!mlEl;
   const w=mmBox.querySelector('#mmVisWrap'),d=mmDraftEl(),pv=mmBox.querySelector('#mmPrev');
   if(w)w.hidden=!vis;if(d)d.hidden=vis;if(pv)pv.hidden=vis;
+  mmBox.querySelectorAll('.mm-vc,.mm-lx,.mm-calc').forEach(x=>{x.hidden=!vis;});if(!vis)for(const q of ['#mmAl','#mmTg','#mmTgs'])mmBox.querySelector(q).hidden=true;if(vis)mmBox.querySelector('#mmErr').hidden=true;
   mmBox.querySelectorAll('.mm-modes button').forEach(b=>b.setAttribute('aria-pressed',String((b.dataset.m==='visual')===vis)));
 }
 
@@ -549,6 +691,68 @@ function mmSpaceAdds(mf,e){
   if(!(d>0))return true;
 
   for(let i=mf.position+1;i<=mf.lastOffset;i++){const up=mf.getElementInfo(i);if(up&&up.depth<d)return /^\\(left|[lr](paren|brack|brace)|[({\[|])/.test(up.latex||'');}
+  return false;
+}
+
+let mmLogG=false;
+let mmLogT=0;
+
+function mmLogKey(mf,e){
+  const was=mmLogG;if(/^(?:Shift|Control|Alt|Meta|CapsLock)$/.test(e.key))return false;
+  mmLogG=e.key==='g';
+  mmLogT=mmLogG?1:mmLogT===1&&/^(?:[0-9]|Backspace)$/.test(e.key)?1:0;
+
+  if(e.key==='Backspace'&&!e.isComposing&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&mf.selectionIsCollapsed)try{
+    const m=mf._mathfield.model,a=m.at(mf.position);
+    if(a.type!=='first'&&a.parentBranch==='subscript'&&a.parent.command==='\\log'){
+      const g=a.parent,one=a.leftSibling.type==='first'&&a.isLastSibling&&!g.superscript;
+      mf.selection={ranges:[one?[m.offsetOf(g.leftSibling),m.offsetOf(g)]:[m.offsetOf(a.leftSibling),mf.position]]};
+      if(one){mf.insert('\\log',{format:'latex',selectionMode:'after'});mmLogG=true;}else mf.executeCommand('deleteBackward');
+      return true;
+    }
+  }catch(err){}
+  if(!was||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||!mf.selectionIsCollapsed)return false;
+  try{
+    const a=mf._mathfield.model.at(mf.position);if(a.command!=='\\log'||(a.rightSibling&&a.rightSibling.type==='subsup'))return false;
+    if(e.code==='Space'){mmLogT=2;return true;}
+    if(/^[0-9]$/.test(e.key))mf.executeCommand('moveToSubscript');
+  }catch(err){}
+  return false;
+}
+
+function mmLogTip(){
+  const box=mmBox&&mmBox.querySelector('#mmLogTip');if(!box||!mlEl)return;
+  let k=0;
+  if(mmLogT)try{
+    const a=mlEl._mathfield.model.at(mlEl.position);
+    if(a.command==='\\log'?!(a.rightSibling&&a.rightSibling.type==='subsup'):mmLogT===1&&a.parentBranch==='subscript'&&a.parent.command==='\\log')k=mmLogT;
+  }catch(e){}
+  if(box.dataset.k===String(k))return;box.dataset.k=k;box.hidden=!k;if(!k)return;
+  const key=t=>h('kbd',{},t),log=(b,x)=>h('i',{},'log',b?h('sub',{},b):'',x?' '+x:'');
+  box.replaceChildren(...(k===2?[h('b',{},'現在輸入的數字就是真數'),h('div',{},'例如 ',key('100'),' → ',log('','100'))]:
+    [h('b',{},'要打真數：先按空白鍵，再打數字'),h('div',{},key('log'),key('空白鍵'),key('100'),' → ',log('','100')),
+     h('small',{},'直接打數字是底數：',log('8',''),'，打完按 → 再打真數。底數是字母時先打 _')]));
+  box.classList.remove('s');if(mlEl.clientHeight<70)box.classList.add('s');
+  try{mlEl.executeCommand('scrollIntoView');}catch(e){}
+}
+
+const MM_SLASH2='\\mathrel{/\\!/}';
+let mmSlash=null;
+
+function mmSlashPar(mf,e){
+  if(/^(?:Shift|Control|Alt|Meta|CapsLock)$/.test(e.key))return false;
+  const st=mmSlash;mmSlash=null;
+  if(e.key!=='/'||e.ctrlKey||e.metaKey||e.isComposing||mf.mode!=='math')return false;
+  const v=mf.getValue('latex');
+  if(st&&st.v!==v){
+    mf.executeCommand('undo');
+    if(mf.getValue('latex')!==st.v)mf.setValue(st.v);
+    if(st.s)mf.selection=st.s;else mf.position=st.p;
+    mf.insert(MM_SLASH2,{format:'latex',selectionMode:'after'});
+    return true;
+  }
+  if(mf.selectionIsCollapsed)mmSlash={v,p:mf.position};
+  else if(/^\\placeholder\{\}$/.test(mf.getValue(mf.selection,'latex')))mmSlash={v,p:mf.position,s:mf.selection};
   return false;
 }
 
@@ -623,6 +827,8 @@ function mmCalcShow(note,sel){
 }
 
 let mmPerm=null;
+
+let mmLine=false;
 const mmSupAuto=()=>{try{return localStorage.getItem(MEC.store+'supauto')==='on';}catch(e){return false;}};
 
 function mmBuildML(){
@@ -630,20 +836,38 @@ function mmBuildML(){
   const wrap=mmBox.querySelector('#mmVisWrap');
   const mf=document.createElement('math-field');
   mf.id='mmVis';mf.setAttribute('math-virtual-keyboard-policy','manual');mf.setAttribute('aria-label','公式輸入框');
-  mf.addEventListener('input',()=>mmPrev());
+  mf.addEventListener('input',()=>{mmPrev();mmLogTip();});mf.addEventListener('selection-change',()=>{mmMatrix();mmLogTip();});
   mf.addEventListener('keydown',e=>{
+    if(mmLogKey(mf,e)){e.preventDefault();e.stopPropagation();mmPrev();mmLogTip();return;}
+    if(mmSlashPar(mf,e)){e.preventDefault();e.stopPropagation();mmPrev();mmMsg('已加到公式：平行（斜線）。');return;}
+
+    if(e.key==='Enter'&&(e.isComposing||e.keyCode===229||(mf.mode==='latex'&&!e.ctrlKey&&!e.metaKey&&!e.altKey)))return;
     if(e.key==='Enter'){
       if(e.ctrlKey||e.metaKey){e.preventDefault();e.stopPropagation();mmCommit(true);}
       else if(e.altKey){e.preventDefault();e.stopPropagation();mmCommit(false);}
-      else{e.preventDefault();e.stopPropagation();if(/\\begin\{/.test(mf.getValue('latex'))){mf.executeCommand('addRowAfter');mmPrev();}}
-    }else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeMM();if(lastTa&&document.contains(lastTa))lastTa.focus();}
+      else{e.preventDefault();e.stopPropagation();mmPerm=null;mmNewLine();mmPrev();}
+    }else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();if(mmPickEnd())return;closeMM();if(lastTa&&document.contains(lastTa))lastTa.focus();}
     else if(mmPerm&&e.key==='Tab'&&!e.shiftKey&&mmPerm.step===1){e.preventDefault();e.stopPropagation();mf.executeCommand('moveToPreviousPlaceholder');mmPerm.step=2;}
     else if(mmPerm&&(e.key==='Tab'||e.key==='ArrowRight')&&!e.shiftKey&&mmPerm.step===2){e.preventDefault();e.stopPropagation();mf.position=Math.max(0,mf.lastOffset-mmPerm.tail);mmPerm=null;}
     else if(mf.mode==='text'&&!e.isComposing&&e.keyCode!==229&&!e.shiftKey&&(e.key==='Tab'||(e.key==='ArrowRight'&&mf.position===mf.lastOffset))){e.preventDefault();e.stopPropagation();mf.executeCommand(['switchMode','math']);}
+    else if((e.key==='ArrowUp'||e.key==='ArrowDown')&&!e.shiftKey&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.isComposing&&mmScriptGo(e.key==='ArrowUp')){e.preventDefault();e.stopPropagation();}
+    else if(e.key==='Backspace'&&!e.isComposing&&(mmBkBack()||mmLineBack())){e.preventDefault();e.stopPropagation();mmPrev();}
+    else if(e.key.length===1&&e.key!==' '&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.isComposing&&e.keyCode!==229){if(mmPick){mmPick=null;mmAlBar();}mmToRel(e.key);}
+    else if((e.ctrlKey||e.metaKey)&&/^[zy]$/i.test(e.key))mmAl=null;
     else if(mmSpaceAdds(mf,e)){e.preventDefault();e.stopPropagation();mf.insert('\\;',{format:'latex',selectionMode:'after'});mmPrev();}
   },true);
-  mf.addEventListener('pointerdown',()=>{mmPerm=null;});
-  wrap.prepend(mf);mlEl=mf;
+  let blank=null;
+  mf.addEventListener('pointerdown',e=>{
+    mmLogG=false;mmLogT=0;mmLogTip();mmPerm=null;blank=null;if(mmPickAt(e)){e.preventDefault();e.stopImmediatePropagation();return;}
+    if(e.button===0&&!e.shiftKey)blank={x:e.clientX,y:e.clientY,to:mmBlankAt(e)};
+  },true);
+
+  mf.addEventListener('click',e=>{const k=blank;blank=null;if(k&&k.to>=0&&e.detail<2&&Math.hypot(e.clientX-k.x,e.clientY-k.y)<5)mf.position=k.to;});
+
+  mf.addEventListener('focusout',()=>{if(mmPick){mmPick=null;mmAlBar();}});
+  mf.addEventListener('scroll',mmAlBar);
+  mmBox.addEventListener('pointerdown',()=>{mmSlash=null;},true);
+  wrap.querySelector('#mmUp').after(mf);mlEl=mf;mlNpar(mf);mlKeepRow(mf);mmZoomApply();
 
   // © math.epi
   mmVkApply();
@@ -652,7 +876,7 @@ function mmBuildML(){
   try{mf.smartSuperscript=mmSupAuto();}catch(e){}
   try{mf.menuItems=[];}catch(e){}
 
-  try{mf.inlineShortcuts=Object.fromEntries(Object.entries(mf.inlineShortcuts).filter(([k])=>!/^!?[A-Z]{2,}$/.test(k)&&!MM_SC_OFF.includes(k)));}catch(e){}
+  try{mf.inlineShortcuts=Object.fromEntries(Object.entries(mf.inlineShortcuts).filter(([k])=>!/^!?[A-Z]{2,}$/.test(k)&&!MM_SC_OFF.includes(k)));mf.inlineShortcuts={...mf.inlineShortcuts,log:'\\log'};}catch(e){}
 }
 
 // © math.epi
@@ -662,9 +886,382 @@ document.addEventListener('selectionchange',()=>{
   if(s&&!s.isCollapsed&&/^(\s*\\placeholder(\[[^\]]*\])?\{[^{}]*\})+\s*$/.test(String(s)))s.collapseToEnd();
 });
 
+// © math.epi
+const MM_REL=/^(?:[=<>≠≤≥≈≡∼≅]|\\(?:ne|neq|lt|gt|le|leq|leqslant|ge|geq|geqslant|approx|equiv|sim|simeq|cong|fallingdotseq|doteq)(?![A-Za-z]))\s*$/;
+
+const mmPart=(a,b)=>a<b?mlEl.getValue({ranges:[[a,b]]},'latex').trim():'';
+
+// © math.epi
+let mmAl={m:'eq'},mmPick=null,mmAlK=0;
+const mmLineEnv=/^(?:aligned|align\*?|split|gathered|gather\*?)$/;
+
+const mmIsLines=t=>t.type==='array'&&(mmLineEnv.test(t.environmentName)||(t.environmentName==='cases'&&t.rows.every(w=>w.length===1)));
+const mmBrace=t=>!!t&&t.type==='leftright'&&/^(?:\\\{|\\lbrace|\{)$/.test(t.leftDelim)&&t.rightDelim==='.'&&!!t.body&&t.body.length===2&&mmIsLines(t.body[1]);
+const mmVoid=c=>!c||c.every(t=>t.type==='first'||t.type==='placeholder');
+
+function mmLines(inner){
+  const m=mlEl._mathfield.model;let a=m.at(mlEl.position),env=null,cell=null;
+  if(inner){const e=m.parentEnvironment;if(e&&!mmIsLines(e)&&e.environmentName!=='lines')return null;}
+  for(let t=a;t;t=t.parent)if(t.parent&&mmIsLines(t.parent)&&Array.isArray(t.parentBranch)){env=t.parent;cell=t.parentBranch;break;}
+  if(!env){
+
+    const all=m.root.body.filter(t=>mmIsLines(t)||mmBrace(t));env=all.find(t=>t===a)||(all.length===1&&!inner?all[0]:null);
+    if(!env)return null;if(env.type==='leftright')env=env.body[1];
+  }
+  if(env.rows.some(w=>w.length>2))return null;
+  const span=c=>c?[m.offsetOf(c[0]),m.offsetOf(c[c.length-1])]:null;
+  const rows=env.rows.map(w=>w.filter(c=>!mmVoid(c)).map(span));
+  const kind=env.environmentName==='cases'?1:mmBrace(env.parent)?2:0,out=kind===2?env.parent:env;
+  const gap=kind?(/\\\\(\[[^\]]*\])/.exec(mmPart(m.offsetOf(out.leftSibling),m.offsetOf(out)))||['',''])[1].replace(' ',''):'';
+  return {m,env,out,kind,gap,rows,both:env.rows.map(w=>[...(kind===1?[null]:[]),...w.map(c=>mmVoid(c)?null:span(c))]),row:cell?cell[0]:env.rows.length-1,alone:out.parent===m.root&&m.root.body.length===2};
+}
+
+const mmSegTex=seg=>seg.map(x=>mmPart(x[0],x[1])).filter(Boolean).join(' ');
+
+function mmSegAtoms(seg){
+  const m=mlEl._mathfield.model,out=[];
+  for(const [f,t] of seg){
+    const up=m.at(f).parent,first=m.at(f).parentBranch;let at=f;
+    for(let i=f+1;i<=t;i++){
+      const a=m.at(i);if(a.parent!==up||(Array.isArray(first)&&String(a.parentBranch)!==String(first)))continue;
+      if(a.type!=='subsup')out.push({at,to:i,key:mmPart(at,i)});
+      at=i;
+    }
+  }
+  return out;
+}
+
+function mmSegCut(seg,p){
+  const a=[],b=[];for(const [f,t] of seg){if(t<=p)a.push([f,t]);else if(f>=p)b.push([f,t]);else{a.push([f,p]);b.push([p,t]);}}
+  return [a,b];
+}
+
+function mmAnchor(seg){
+  const all=mmSegAtoms(seg),rel=all.find(x=>MM_REL.test(x.key));
+  if(mmAl.m!=='pick')return rel||null;
+  const same=all.filter(x=>x.key===mmAl.key);
+  return same[Math.min(mmAl.n,same.length-1)]||null;
+}
+
+function mmSplit(seg,i,miss){
+  const all=mmSegTex(seg);if(!all)return ['',''];
+  if(mmAl.m==='left')return ['',all];
+  if(mmAl.m==='right'||mmAl.m==='center')return [all,''];
+  let k=mmAnchor(seg);
+  if(!k&&mmAl.m==='pick'){if(miss)miss.push(i+1);k=mmSegAtoms(seg).find(x=>MM_REL.test(x.key));if(!k)return ['',all];}
+  if(k){const [a,b]=mmSegCut(seg,k.at);return [mmSegTex(a),mmSegTex(b)];}
+
+  return i&&/^(?:[-+]|\\(?:pm|mp|times|cdot|div)(?![A-Za-z]))/.test(all)?['',all]:[all,''];
+}
+
+function mmKeep(L,i){
+  const c=L.both[i];
+  return c.length===2&&c[0]&&c[1]&&(mmAl.m==='eq'||mmAl.m==='pick')?[mmPart(...c[0]),mmPart(...c[1])]:mmSplit(L.rows[i],i);
+}
+
+function mmAlRead(){
+  const L=mmLines();if(mmAl&&(!L||L.kind===mmAlK))return;
+  mmAl={m:'eq'};mmAlK=L?L.kind:0;if(!L)return;
+  if(L.kind===1){mmAl={m:'left'};return;}
+  if(/^gather/.test(L.env.environmentName)){mmAl={m:'center'};return;}
+  const on=L.both.filter(c=>c[0]||c[1]);if(!on.length)return;
+  if(on.every(c=>!c[0])){mmAl={m:'left'};return;}
+  if(on.every(c=>!c[1])){mmAl={m:'right'};return;}
+  const heads=on.filter(c=>c[1]).map(c=>mmSegAtoms([c[1]])[0]),k=heads.find(x=>x&&!MM_REL.test(x.key));
+  if(k){
+    const c=on.find(c=>c[1]&&mmSegAtoms([c[1]])[0].key===k.key);
+    mmAl={m:'pick',key:k.key,n:c[0]?mmSegAtoms([c[0]]).filter(x=>x.key===k.key).length:0};
+  }
+}
+
+function mmPut2(L,rows,go,end){
+  const sys=!!L&&L.kind>0,cs=sys&&mmAl.m==='left',one=cs||mmAl.m==='center',ph='\\placeholder{}',env=cs?'cases':one?'gathered':'aligned';
+  mmAlK=cs?1:sys?2:0;
+
+  const gap=cs?(L.kind===2&&L.gap==='[4pt]'?'':L.gap):(L&&L.gap)||'[4pt]';
+  const tex=(mmAlK===2?'\\left\\{':'')+'\\begin{'+env+'}'+rows.map((r,i)=>{
+    let [a,b]=r;
+    if(one)return [a,b].filter(Boolean).join(' ')||ph;
+    if(!a&&!b){if(mmAl.m==='left')b=ph;else a=ph;}
+    return a+' & '+b;
+  }).join('\\\\'+gap+' ')+'\\end{'+env+'}'+(mmAlK===2?'\\right.':'');
+  const m=mlEl._mathfield.model;let e;
+  if(!L||L.alone)mlEl.setValue(tex,{selectionMode:'after'});
+  else{
+    const from=m.offsetOf(L.out.leftSibling);mlEl.selection={ranges:[[from,m.offsetOf(L.out)]]};
+    mlEl.insert(tex,{format:'latex',selectionMode:'after'});e=m.at(from).rightSibling;
+  }
+  if(!L||L.alone)e=m.root.body[1];
+  if(e&&e.type==='leftright')e=e.body[1];if(!e||!e.rows)return;
+  const w=e.rows[Math.max(0,Math.min(go,e.rows.length-1))],full=w.filter(c=>c.length>1),c=full[end?full.length-1:0]||w[0],f=m.offsetOf(c[0]),t=m.offsetOf(c[c.length-1]);
+  if(mmVoid(c)&&t>f)mlEl.selection={ranges:[[f,t]]};else mlEl.position=end?t:f;
+}
+
+function mmNewLine(){
+  try{
+    mmPick=null;mmAlRead();
+    const m=mlEl._mathfield.model,near=m.parentEnvironment,L=mmLines(true);
+    if(!L&&near&&near.environmentName!=='lines'){mlEl.executeCommand('addRowAfter');return;}
+
+    const up=L?L.out:m.root;let a=m.at(mlEl.position),p=mlEl.position;
+    if(L&&(a===L.env||a===L.out))p=(L.rows[L.row].slice(-1)[0]||[0,p])[1];
+    else{while(a.parent&&a.parent!==up)a=a.parent;p=m.offsetOf(a);}
+    const seg=L?L.rows[L.row]:[[0,mlEl.lastOffset]],row=L?L.row:0;
+    if(!mmSegTex(seg))return;
+    if(L&&!mmSegTex(mmSegCut(seg,p)[1])&&L.rows[row+1]&&!L.rows[row+1].length){
+      const c=L.env.rows[row+1][0],f=m.offsetOf(c[0]),t=m.offsetOf(c[c.length-1]);if(t>f)mlEl.selection={ranges:[[f,t]]};else mlEl.position=f;
+      return;
+    }
+    const [x,y]=mmSegCut(seg,p),rows=L?L.rows.map((_,i)=>mmKeep(L,i)):[];
+    if(!L||mmSegTex(y))rows[row]=mmSplit(x,row);
+
+    if(L&&mmSegTex(y)&&L.both[row][0]&&L.both[row][1]&&p>L.both[row][1][0])rows[row]=[mmPart(...L.both[row][0]),mmPart(L.both[row][1][0],p)];
+    rows.splice(row+1,0,mmSplit(y,row+1));
+    mmTagMove(row+1,1);mmPut2(L,rows,row+1);if(!L)mmLine=true;
+    mmMsg(mmAl.m==='eq'?'已換行。這一行可以直接從「＝」開始打；空白行按 Backspace 會刪掉。':'已換行。空白行按 Backspace 會刪掉。');
+  }catch(e){mmMsg('這裡沒辦法換行，請改用「矩陣」分類的「多行對齊」。',true);}
+}
+
+function mmToRel(sym){
+  try{
+    mmAlRead();if(mmAl.m==='pick'?mmAl.key!==sym||mmAl.n>0:mmAl.m!=='eq'||!MM_REL.test(sym))return;
+    const L=mmLines(true);if(!L||L.env.rows[L.row].length!==2)return;
+    const m=L.m,a=m.at(mlEl.position),[c0,c1]=L.env.rows[L.row];
+    if(a.parent!==L.env||a.parentBranch[1]!==0||!mmVoid(c1))return;
+    if(mmVoid(c0)){if(c0.length>1){mlEl.selection={ranges:[[m.offsetOf(c0[0]),m.offsetOf(c0[c0.length-1])]]};mlEl.executeCommand('deleteBackward');}}
+    else if(mlEl.position!==L.both[L.row][0][1]||mmAnchor([L.both[L.row][0]]))return;
+    const N=L.env.rows[L.row][1],f=m.offsetOf(N[0]),t=m.offsetOf(N[N.length-1]);
+    if(t>f)mlEl.selection={ranges:[[f,t]]};else mlEl.position=f;
+  }catch(e){}
+}
+
+function mmLineBack(){
+  try{
+    const L=mmLines(true);if(!L)return mmRowBack();
+    if(L.rows[L.row].length||L.rows.length<2||(L.row===0&&!L.rows.some(r=>r.length)))return false;
+    mmAlRead();const rows=L.rows.map((_,i)=>mmKeep(L,i));rows.splice(L.row,1);mmTagMove(L.row,-1);
+    if(rows.length===1&&L.alone&&!L.kind){mlEl.setValue(rows[0].filter(Boolean).join(' '));mlEl.position=mlEl.lastOffset;mmLine=false;mmAl={m:'eq'};return true;}
+    mmPut2(L,rows,Math.max(0,L.row-1),L.row>0);return true;
+  }catch(e){return false;}
+}
+
+function mmRowBack(){
+  const m=mlEl._mathfield.model;if(!mlEl.selectionIsCollapsed&&m.at(mlEl.position).type!=='placeholder')return false;
+  let t=m.at(mlEl.position);while(t&&!(t.parent&&t.parent.type==='array'&&Array.isArray(t.parentBranch)))t=t.parent;
+  if(!t||t.parent.environmentName==='lines')return false;
+  const env=t.parent,r=t.parentBranch[0],full=w=>w.some(c=>!mmVoid(c));
+  if(full(env.rows[r])||!env.rows.some(full))return false;
+  mlEl.executeCommand('removeRow');
+  const w=env.rows[Math.max(0,r-1)],c=r?w[w.length-1]:w[0];mlEl.position=m.offsetOf(r?c[c.length-1]:c[0]);
+  return true;
+}
+
+function mmAlSafe(run){
+  const was=mlEl.getValue('latex'),pos=mlEl.position,al=mmAl,kind=mmAlK;
+
+  const bare=s=>s.replace(/\\(?:begin|end)\{(?:aligned|align\*?|split|gathered|gather\*?|cases)\}|\\left\\(?:\{|lbrace)|\\right\.|\\placeholder\{\}|\\\\(?:\[[^\]]*\])?|[&\s]/g,'');
+  let ok=false;try{run();ok=bare(mlEl.getValue('latex'))===bare(was);}catch(e){}
+  if(!ok){
+    mmPick=null;mmAl=al;mmAlK=kind;
+    try{mlEl.setValue(was);mlEl.position=Math.min(pos,mlEl.lastOffset);}catch(e){}
+    mmMsg('這裡沒辦法這樣對齊，已還原成原本的式子，可以繼續打字。',true);
+  }
+  mmPrev();return ok;
+}
+
+function mmAlSet(k){
+  if(!mlEl)return;mlEl.focus();
+  const was=mmPick;mmPick=null;
+  if(k==='pick'){
+    if(!was){mmPick=true;mmMsg('點要對齊的符號，按 Esc 取消。');}
+    else mmMsg('已取消指定位置。');
+    mmAlBar();return;
+  }
+  const L=mmLines();if(!L)return;
+  if(!mmAlSafe(()=>{mmAl={m:k};mmPut2(L,L.rows.map((x,i)=>mmSplit(x,i)),L.row,true);}))return;
+  mmMsg({eq:'已對齊等號（<、≤ 也算）。',left:'已對齊每一行的開頭。',center:'每一行都置中。',right:'每一行都靠右。'}[k]);
+}
+
+function mmPickEnd(){
+  if(!mmPick)return false;
+  mmPick=null;mmAlBar();mmMsg('已取消指定位置。');return true;
+}
+
+function mmPickAt(e){
+  if(!mmPick)return false;
+  try{
+    const L=mmLines();if(!L){mmPick=null;return false;}
+    let hit=null,best=1e9;
+    L.rows.forEach((seg,i)=>mmSegAtoms(seg).forEach(x=>{
+      const b=(mlEl.getElementInfo(x.to)||{}).bounds;if(!b)return;
+      const dx=Math.max(b.left-e.clientX,0,e.clientX-b.right),dy=Math.max(b.top-e.clientY,0,e.clientY-b.bottom),d=dx+dy*3;
+      if(d<best){best=d;hit={i,x};}
+    }));
+
+    if(!hit||best>40){mmPickEnd();return false;}
+    const cut=()=>{const [a,b]=mmSegCut(L.rows[hit.i],hit.x.at);return [mmSegTex(a),mmSegTex(b)];},miss=[];let rows;
+    mmAlRead();mmPick=null;
+    const one=mmAl.m==='pick'&&(hit.x.key===mmAl.key||!mmSegAtoms(L.rows[hit.i]).some(x=>x.key===mmAl.key));
+    if(!mmAlSafe(()=>{
+    if(one)rows=L.both.map((c,i)=>i===hit.i?cut():[c[0]?mmPart(...c[0]):'',c[1]?mmPart(...c[1]):'']);
+    else{
+      mmAl={m:'pick',key:hit.x.key,n:mmSegAtoms(L.rows[hit.i]).filter(x=>x.key===hit.x.key&&x.at<hit.x.at).length};
+      rows=L.rows.map((seg,i)=>i===hit.i?cut():mmSplit(seg,i,miss));
+    }
+    mmPut2(L,rows,hit.i,true);
+    }))return true;
+    mmMsg(one?'已改這一行的對齊位置，可以繼續打字。':miss.length?'第 '+miss.join('、')+' 行沒有這個符號：再按一次「指定位置」，點那一行要對齊的地方。':'已對齊，可以繼續打字。');
+  }catch(err){mmPick=null;mmAlBar();}
+  return true;
+}
+
+function mmBlankAt(e){
+  try{
+    const L=mmLines();if(!L||L.rows.length<2)return -1;
+    let to=-1,best=1e9;
+    L.rows.forEach(seg=>{
+      if(!seg.length)return;
+      const bs=mmSegAtoms(seg).map(x=>(mlEl.getElementInfo(x.to)||{}).bounds).filter(Boolean);if(!bs.length)return;
+      const l=Math.min(...bs.map(b=>b.left)),r=Math.max(...bs.map(b=>b.right)),t=Math.min(...bs.map(b=>b.top)),b=Math.max(...bs.map(b=>b.bottom));
+      const dy=Math.max(t-e.clientY,0,e.clientY-b);
+      if(dy<best){best=dy;to=e.clientX>r+4?seg[seg.length-1][1]:e.clientX<l-4?seg[0][0]:dy>8?seg[seg.length-1][1]:-1;}
+    });
+    return to;
+  }catch(err){return -1;}
+}
+
+// © math.epi
+var mmTag=null;
+const MM_TAG_ARR='{@{}c@{\\quad}l@{}}',MM_TAG_GAP='\\hspace{10pt}',MM_TAG_DOTS='\\cdots\\cdots';
+const mmTagText=(k,n)=>k==='p'||n>20?'('+n+')':String.fromCharCode(0x245F+n);
+
+function mmTagParse(s){
+  const m=/^\s*(\\left\s*(?:\\\{|\\lbrace)\s*)?\\begin\{(cases|aligned|alignedat|gathered|array)\}([\s\S]*)\\end\{\2\}\s*(\\right\s*\.)?\s*$/.exec(s);
+  if(!m||!!m[1]!==!!m[4])return null;
+  let body=m[3];if(m[2]==='array'){if(!body.startsWith(MM_TAG_ARR))return null;body=body.slice(MM_TAG_ARR.length);}
+  if(m[2]==='alignedat'){if(!body.startsWith('{2}'))return null;body=body.slice(3);}
+  const rows=[['']],seps=[],re=/\\begin\{[^{}]*\}|\\end\{[^{}]*\}|\\\\(?:\s*\[[^\]]*\])?|\\[\s\S]|[\s\S]/g;let d=0,t;
+  while((t=re.exec(body))){
+    const x=t[0],w=rows[rows.length-1];
+    if(!d&&/^\\\\/.test(x)){seps.push(x);rows.push(['']);continue;}
+    if(!d&&x==='&'){w.push('');continue;}
+    if(x==='{'||x.startsWith('\\begin'))d++;else if(x==='}'||x.startsWith('\\end'))d--;
+    if(d<0)return null;
+    w[w.length-1]+=x;
+  }
+  return d?null:{l:m[1]||'',env:m[2],rows:rows.map(r=>r.map(c=>c.trim())),seps,r:m[4]||''};
+}
+
+function mmTagList(full){
+  let n=mmTag?mmTag.s:1;
+  return full.map((f,i)=>mmTag&&f&&!mmTag.off.includes(i)?mmTagText(mmTag.k,n++):'');
+}
+
+function mmTagOut(s){
+  if(!mmTag)return s;
+  const P=mmTagParse(s);if(!P||/^a.*(?:y|at)$/.test(P.env)||P.rows.length<2)return s;
+  const n=P.env==='aligned'?2:1;if(P.rows.some(r=>r.length>n))return s;
+  const tags=mmTagList(P.rows.map(r=>r.some(Boolean)));if(!tags.some(Boolean))return s;
+  const mid=P.env==='gathered',env=mid?'array':n===2?'alignedat':P.env,pre=n===2?MM_TAG_GAP:'';
+  const out=P.rows.map((r,i)=>{
+    const c=r.slice();while(c.length<n)c.push('');
+    if(mid&&c[0])c[0]='\\displaystyle '+c[0];
+    if(tags[i])c.push(pre+MM_TAG_DOTS+(tags[i][0]==='('?tags[i]:'\\text{'+tags[i]+'}'));
+    return c.join(' & ')+(i<P.seps.length?P.seps[i]+' ':'');
+  }).join('');
+  return P.l+'\\begin{'+env+'}'+(mid?MM_TAG_ARR:n===2?'{2}':'')+out+'\\end{'+env+'}'+P.r;
+}
+
+function mmTagIn(s){
+  mmTag=null;const P=mmTagParse(s);if(!P||P.env==='gathered'||P.rows.length<2)return s;
+  const at=P.env==='alignedat',n=at||P.env==='aligned'?2:1;let k='',first=0,next=0;const off=[];
+
+  const no=()=>at?P.l+'\\begin{aligned}'+P.rows.map((r,i)=>r.join(' & ')+(i<P.seps.length?P.seps[i]+' ':'')).join('')+'\\end{aligned}'+P.r:s;
+  for(let i=0;i<P.rows.length;i++){
+    const r=P.rows[i];if(r.length>n+1)return no();
+    const c=r[n]||'';if(!c){off.push(i);continue;}
+    const m=/^(?:\\hspace\{10pt\}\s*)?\\cdots\s*\\cdots\s*(?:\\text\{([①-⑳])\}|\(([1-9]\d*)\))$/.exec(c);if(!m)return no();
+    const v=m[1]?m[1].charCodeAt(0)-0x245F:+m[2];
+    if(!first){first=next=v;k=m[1]?'c':'p';}
+    if(v!==next||(m[1]?k!=='c':k==='c'&&v<=20))return no();
+    next++;
+  }
+  if(!first)return no();
+  mmTag={k,s:first,off};
+  const mid=P.env==='array',env=mid?'gathered':at?'aligned':P.env;
+  return P.l+'\\begin{'+env+'}'+P.rows.map((r,i)=>{
+    const c=r.slice(0,n);while(c.length<n)c.push('');if(mid)c[0]=c[0].replace(/^\\displaystyle\s*/,'');
+    return c.join(' & ')+(i<P.seps.length?P.seps[i]+' ':'');
+  }).join('')+'\\end{'+env+'}'+P.r;
+}
+
+function mmTagMove(at,d){
+  if(mmTag)mmTag.off=mmTag.off.filter(i=>d>0||i!==at).map(i=>i>=at?i+d:i);
+}
+
+function mmTagSet(k){
+  mmTag=k?{k,s:mmTag?mmTag.s:1,off:mmTag?mmTag.off:[]}:null;
+  mmPrev();mmFocus();mmMsg(k?'已標式號。點某一行的式號，可以只拿掉那一行；再點一次加回來。':'已拿掉式號。');
+}
+
+function mmTagBar(L){
+  const bar=mmBox.querySelector('#mmTg'),box=mmBox.querySelector('#mmTgs');if(!bar||!box)return;
+  const on=!!L&&L.alone;bar.hidden=!on;box.hidden=!on||!mmTag;
+  if(!on)return;
+  bar.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tg===(mmTag?mmTag.k:''))));
+  const from=bar.querySelector('label'),num=bar.querySelector('input');
+  from.hidden=!mmTag;if(mmTag&&document.activeElement!==num)num.value=mmTag.s;
+  if(!mmTag)return;
+  requestAnimationFrame(()=>{try{
+    const N=mmLines();if(!N||!mmTag){box.hidden=true;return;}
+    const o=box.parentNode.getBoundingClientRect(),q=mlEl.getBoundingClientRect(),full=N.rows.map(r=>!!r.length),tags=mmTagList(full);let right=0;
+    const ys=N.rows.map(seg=>{
+      let t=1e9,b=0;for(const x of mmSegAtoms(seg)){const v=(mlEl.getElementInfo(x.to)||{}).bounds;if(v){t=Math.min(t,v.top);b=Math.max(b,v.bottom);right=Math.max(right,v.right);}}
+      return b?(t+b)/2-o.top:null;
+    });
+    box.replaceChildren(...ys.map((y,i)=>{
+      if(y===null||!full[i]||y<q.top-o.top+6||y>q.bottom-o.top-6)return null;
+      return h('button',{type:'button',class:tags[i]?'':'off',title:tags[i]?'拿掉這一行的式號':'加回這一行的式號',style:'top:'+y+'px',onmousedown:e=>e.preventDefault(),onclick:()=>{
+        mmTag.off=tags[i]?[...mmTag.off,i]:mmTag.off.filter(x=>x!==i);mmPrev();mmFocus();
+      }},...(tags[i]?['⋅⋅⋅\u2009⋅⋅⋅\u2009',h('span',tags[i][0]==='('?{}:{style:'font-size:.76em'},tags[i])]:['＋式號']));
+    }).filter(Boolean));
+    const em=parseFloat(getComputedStyle(mlEl).fontSize)||22;box.style.fontSize=em+'px';
+    box.style.left=Math.max(0,Math.min(right-o.left+em*.85,o.width-em*3.5))+'px';
+  }catch(e){box.hidden=true;}});
+}
+
+function mmAlBar(){
+  const bar=mmBox&&mmBox.querySelector('#mmAl'),ln=mmBox&&mmBox.querySelector('#mmAlLn');if(!bar||!ln||!mlEl)return;
+  let L=null;try{L=mlMode==='visual'?mmLines():null;}catch(e){}
+  const on=!!L&&L.rows.length>1;bar.hidden=!on;mlEl.classList.toggle('mm-picking',on&&!!mmPick);ln.hidden=true;
+  if(!on){mmPick=null;mmTagBar(null);return;}
+  mmTagBar(L);
+  mmAlRead();bar.querySelectorAll('button').forEach(b=>{
+    b.setAttribute('aria-pressed',String(b.dataset.al===(mmPick?'pick':mmAl.m)));
+
+    if(b.dataset.al==='pick'){const t=mmPick?'取消指定':'指定位置';if(b.textContent!==t)b.textContent=t;b.classList.toggle('on',!!mmPick);}
+  });
+  if(mmAl.m==='center')return;
+  requestAnimationFrame(()=>{try{
+    const N=mmLines();if(!N)return;
+    const o=ln.parentNode.getBoundingClientRect(),xs=[];let top=1e9,bot=0;
+    N.both.forEach(c=>{
+      const a=c[1]?mmSegAtoms([c[1]])[0]:null,z=!a&&c[0]?mmSegAtoms([c[0]]).pop():null,b=(a||z)&&(mlEl.getElementInfo((a||z).to)||{}).bounds;
+      for(const q of c)if(q)for(const s of mmSegAtoms([q])){const v=(mlEl.getElementInfo(s.to)||{}).bounds;if(v){top=Math.min(top,v.top);bot=Math.max(bot,v.bottom);}}
+      if(b)xs.push(a?b.left:b.right);
+    });
+    if(!xs.length)return;
+    const right=mmAl.m==='right',x=(right?Math.max(...xs)+3:Math.min(...xs)-3)-o.left;if(x<0||x>o.width)return;
+    Object.assign(ln.style,{left:x+'px',top:Math.max(0,top-o.top-4)+'px',height:bot-top+8+'px'});ln.hidden=false;
+  }catch(e){}});
+}
+var mmPrevSeq=0;
+
 function mmPrev(){
+
+  const seq=++mmPrevSeq;mmBox.querySelector('#mmErr').hidden=true;
   if(mlMode==='visual'&&mlEl){
-    const L=mmBox.querySelector('#mmLx');if(L){const v=mlClean(mlEl.getValue('latex'));L.textContent=v?'對應的 LaTeX：'+v:'';}
+    const L=mmBox.querySelector('#mmLx');if(L){const v=mmGet();L.textContent=v||'（對應的 LaTeX 會顯示在這裡）';L.title=v;}mmMatrix();
     return;
   }
   const d=mmDraftEl();if(!d)return;
@@ -673,10 +1270,9 @@ function mmPrev(){
   if(!v){pv.textContent='（公式預覽會顯示在這裡）';pv.className='mm-pv empty';return;}
   pv.className='mm-pv';
   if(!(window.MathJax&&MathJax.tex2svg)){pv.textContent='數學排版載入中…（'+v+'）';pv.className='mm-pv empty';return;}
-  const seq=++mmPrevSeq;
   const done=node=>{
     if(seq!==mmPrevSeq)return;
-    const bad=node.querySelector('[data-mml-node="merror"],[fill="red"],[data-mjx-error]');
+    const bad=node.querySelector('[data-mml-node="merror"],[data-mml-node="mtext"][fill="red"],[data-mjx-error]');
     pv.replaceChildren(node);
     if(bad){er.hidden=false;er.textContent='⚠ 公式可能有錯（紅字處）：請檢查括號是否成對、指令是否寫完整。';}
   };
@@ -686,12 +1282,56 @@ function mmPrev(){
     else done(MathJax.tex2svg(v,{display:true}));
   }catch(err){fail(err);}
 }
-var mmPrevSeq=0;
+
+function mmMatrix(){
+  mmAlBar();mmBkDraw();
+  const c=mmBox&&mmBox.querySelector('.mm-vc');if(!c||!mlEl)return;
+  let on=true;
+
+  try{const m=mlEl._mathfield.model;if('parentEnvironment' in m)on=!!m.parentEnvironment;}catch(e){}
+  c.classList.toggle('on',on);
+}
+
+const MM_ZOOM=[80,100,120,140,170,200,250,300];
+let mmZoom=140;try{const z=+localStorage.getItem(MEC.store+'zoom');if(MM_ZOOM.includes(z))mmZoom=z;}catch(e){}
+
+function mmZoomApply(){
+  if(!mmBox)return;
+  const px=mmZoom/5+'px';if(mlEl)mlEl.style.fontSize=px;
+  mmBox.querySelector('#mmPrev').style.fontSize=px;mmBox.querySelector('.mm-zoom small').textContent=mmZoom+'%';
+}
+
+function mmZoomBy(d){
+  mmZoom=MM_ZOOM[Math.max(0,Math.min(MM_ZOOM.length-1,MM_ZOOM.indexOf(mmZoom)+d))];
+  try{localStorage.setItem(MEC.store+'zoom',String(mmZoom));}catch(e){}
+  mmZoomApply();
+}
 
 function mmDraftChanged(){clearTimeout(mmPT);mmPT=setTimeout(mmPrev,80);}
 
 // © math.epi
 const MM_SUBSUP={'^{§}':'^{#?}','_{§}':'_{#?}','_{§}^{}':'_{#?}^{#?}'};
+
+function mmHasBase(){
+  try{return mlEl.selectionIsCollapsed&&!/^(?:first|mbin|mrel|mopen|mpunct|spacing|space)$/.test(mlEl._mathfield.model.at(mlEl.position).type);}catch(e){return false;}
+}
+
+function mmScriptAdd(up){
+  mlEl.executeCommand(up?'moveToSuperscript':'moveToSubscript');
+  let bare=false;try{bare=mlEl._mathfield.model.at(mlEl.position).type==='first';}catch(e){}
+  if(bare)mlEl.insert('#?',{format:'latex',selectionMode:'placeholder'});
+}
+
+function mmScriptGo(up){
+  try{
+    const m=mlEl._mathfield.model,a=m.at(mlEl.position),s=a.rightSibling,k=up?'superscript':'subscript';
+    if(!mlEl.selectionIsCollapsed&&a.type!=='placeholder')return false;
+    if(!s||s.type!=='subsup'||!s.branch(k))return false;
+    mlEl.position=m.offsetOf(s.branch(k)[0]);
+    if(m.at(mlEl.position+1).type==='placeholder')mlEl.selection={ranges:[[mlEl.position,mlEl.position+1]]};
+    return true;
+  }catch(e){return false;}
+}
 
 // © math.epi
 const MM_OVER=/\\(?:vv|overline|overleftrightarrow|overrightarrow|widehat)\{§\}/;
@@ -729,6 +1369,13 @@ function mmInsertVis(it,disp){
     mlEl.executeCommand('moveToPreviousPlaceholder');
     mmUsed(it);mmPrev();mmMsg('已加到公式：排列。先在右上填 n，按 Tab 到右下填 k，打完按 → 跳出來。');return;
   }
+  if(sub&&mmHasBase()){
+    const both=it.t==='_{§}^{}';
+    if(both){const at=mlEl.position;mmScriptAdd(true);mlEl.position=at;}
+    mmScriptAdd(it.t==='^{§}');mmUsed(it);mmPrev();
+    mmMsg('已加到公式：'+it.n+'。直接打'+(both?'下標，按 Tab 到次方':it.n)+'，打完按 → 跳出來。');return;
+  }
+  mmPick=null;mmToRel(it.t);
   const tex=sub?(empty?'#?':'#@')+sub:mlTpl((over||rad)&&empty?it.t.replace('§','#?'):it.t);
   mlEl.insert(tex,{format:'latex',selectionMode:'placeholder'});
   if(it.env)mmDisp=true;else if(it.d)mmDisp=!!disp;
@@ -736,7 +1383,7 @@ function mmInsertVis(it,disp){
   try{localStorage.setItem(MEC.recentKey,JSON.stringify(mmRecent));}catch(err){}
   if(over){mmPrev();mmMsg(empty?'已加到公式：'+it.n+'。在方框裡打英文字母，打完按 → 跳出來。':'已把「'+it.n+'」加在反白的字母上。');return;}
   if(rad&&empty){mmPrev();mmMsg('已加到公式：'+it.n+'。直接在方框裡輸入，打完按 → 跳出來，Tab 換下一格。');return;}
-  mmPrev();mmMsg('已加到公式：'+it.n+(sub?'。先在大框填底數，按 Tab 或 → 到小框填'+(it.t==='_{§}'?'下標':it.t==='^{§}'?'次方':'下標、次方')+'。':'。直接在方框裡輸入，Tab 或方向鍵換格。'));
+  mmPrev();mmMsg('已加到公式：'+it.n+(sub?'。先在大框填底數，按 Tab、→ 或 '+(it.t==='_{§}'?'↓ 到小框填下標':it.t==='^{§}'?'↑ 到小框填次方':'↑↓ 到小框填次方、下標')+'。':'。直接在方框裡輸入，Tab 或方向鍵換格。'));
 }
 
 // © math.epi
@@ -789,7 +1436,7 @@ function mmCommit(close){
   const v=ta.value;const s=ta.selectionStart,e=ta.selectionEnd;
   const inMath=inMathAt(v,s);let wrap='$';
   if(ta.dataset.nodollar||mode==='raw'||(mode==='auto'&&inMath&&!v.slice(s,e).includes('$')))wrap='';
-  else if(mode==='display'||(mode==='auto'&&(mmDisp||f.includes('\n'))))wrap='$$';
+  else if(mode==='display'||(mode==='auto'&&(mmDisp||f.includes('\n')||(mmLine&&/\\begin\{(?:aligned|gathered)\}/.test(f)))))wrap='$$';
   const gap=(wrap&&s>0&&(v[s-1]==='$'||v[s-1]==='〕'||(MM_PAREN&&(v[s-1]===')'||v[s-1]===']')&&v[s-2]==='\\')))?' ':'';
   const [wo,wc]=mmWrapOf(wrap);
   ta.setRangeText(gap+wo+f+wc,s,e,'end');
@@ -836,10 +1483,11 @@ function mmMenu(tile,x,y){
   const it=MM_ALL.find(v=>v.k===tile.dataset.k);if(!it)return;
   const back=document.activeElement;
   const item=(icon,label,fn)=>h('button',{type:'button',role:'menuitem',onmousedown:e=>e.preventDefault(),onclick:()=>{mmMenuClose();fn();}},h('i',{'aria-hidden':'true'},icon),label);
-  const m=h('div',{class:'mm-menu',role:'menu','aria-label':it.n},h('div',{class:'mm-menu-h'},it.n),
+  const m=h('div',{class:'mm-menu'+(mmBox.classList.contains('mm-dark')?' mm-dark':''),role:'menu','aria-label':it.n},h('div',{class:'mm-menu-h'},it.n),
+    ...(it.d?[item('↵','加入並置中換行（$$…$$）',()=>{mmInsert(it,true);mmFocus();}),h('hr')]:[]),
     ...MM_PANELS.map((p,i)=>{const has=mmPanelItems(i).includes(it);return item(has?'−':'＋',has?'從「'+p.name+'」移除':'加到「'+p.name+'」',()=>mmPanelToggle(i,it));}),
     h('hr'),item('⌘',mmKeys[it.k]?'更改快速鍵（'+mkLabel(mmKeys[it.k])+'）':'設定快速鍵…',()=>openKeyDlg(it.k)));
-  if(!IS_MAC)m.querySelector('hr+button i').textContent='⌨';
+  if(!IS_MAC)m.querySelector('button:last-child i').textContent='⌨';
   document.body.append(m);
   const r=tile.getBoundingClientRect();if(!x&&!y){x=r.left+r.width/2;y=r.top+r.height/2;}
   m.style.left=Math.max(6,Math.min(x,innerWidth-m.offsetWidth-6))+'px';
@@ -1010,31 +1658,230 @@ function mmRender(){
   const tabs=mmBox.querySelector('.mm-tabs'),grid=mmBox.querySelector('.mm-grid');
   mmMenuClose();
   const tab=(c,...kids)=>h('button',{type:'button',role:'tab','data-cat':c.id,'aria-selected':String(!mmQuery&&mmCat===c.id),'aria-label':c.name,title:/^c/.test(c.id)?c.name:null,onmousedown:e=>e.preventDefault(),onclick:()=>{mmCat=c.id;mmQuery='';mmBox.querySelector('#mmSearch').value='';mmRender();}},...kids);
-  mmBox.querySelector('.mm-quick').replaceChildren(
-    ...MM_PANELS.map((p,i)=>tab(p,h('i',{'aria-hidden':'true'},'★'),p.name,h('small',{'aria-hidden':'true'},String(mmPanelItems(i).length)))),
-    tab({id:'recent',name:'最近使用'},h('i',{'aria-hidden':'true'},'↺'),'最近使用'));
+  const quick=(c,icon,label)=>{const b=tab(c,h('i',{'aria-hidden':'true'},icon),' '+label);b.title=c.name;return b;};
+  mmBox.querySelector('.mm-quick').replaceChildren(...MM_PANELS.map(p=>quick(p,'★',p.name.replace('我的',''))),quick({id:'recent',name:'最近使用'},'↺','最近'));
   tabs.replaceChildren(
     h('div',{class:'mm-cats',role:'presentation'},...MM.map(c=>{const [g,n]=MM_TAB[c.name]||['∗',c.name.slice(0,3)];return tab(c,h('b',{'aria-hidden':'true'},g),h('span',{},n));})));
   const items=mmItems();
-  grid.classList.toggle('mine',!mmQuery&&MM_PANELS.some(p=>p.id===mmCat));
   const mine=MM_PANELS.find(p=>p.id===mmCat);
-  if(!items.length){grid.replaceChildren(h('span',{class:'hint',style:'grid-column:1/-1'},mmQuery?'找不到符合的符號':mine?'「'+mine.name+'」還是空的。點上方任一分類，在符號上按右鍵，選「加到「'+mine.name+'」」。':'還沒有最近使用的符號，從其他分類點選後會出現在這裡。'));return;}
-  const tileX=it=>mmReady?h('span',{class:'mm-x'},'\\('+mmShow(it)+'\\)'):h('span',{class:'mm-t'},it.n);
-  grid.replaceChildren(...items.map(it=>it.d?h('div',{class:'mm-b mm-b2'+(mmKeys[it.k]?' has-sk':''),'data-k':it.k,title:it.n+'\n'+it.t.replace(/§/g,'').replace(/\n/g,' ')+(mmKeys[it.k]?'\n快速鍵：'+mkLabel(mmKeys[it.k]):'\n按右鍵：加到我的面板、設定快速鍵')},
-      mmKeys[it.k]?h('span',{class:'mm-sk'},mkShort(mmKeys[it.k])):null,tileX(it),mmReady?h('span',{class:'mm-n'},it.n):null,
-      h('div',{class:'mm-2'},
-        h('button',{type:'button',title:'放在句子中間，不換行（$…$）',onmousedown:e=>e.preventDefault(),onclick:()=>mmInsert(it,false)},'行內'),
-        h('button',{type:'button',title:'獨立一行、置中（$$…$$）',onmousedown:e=>e.preventDefault(),onclick:()=>mmInsert(it,true)},'置中換行'))):
-    h('button',{type:'button',class:'mm-b'+(mmKeys[it.k]?' has-sk':''),'data-k':it.k,title:it.n+'\n'+it.t.replace(/§/g,'').replace(/\n/g,' ')+(mmKeys[it.k]?'\n快速鍵：'+mkLabel(mmKeys[it.k]):'\n按右鍵：加到我的面板、設定快速鍵'),onmousedown:e=>e.preventDefault(),onclick:()=>mmInsert(it)},
-    mmKeys[it.k]?h('span',{class:'mm-sk'},mkShort(mmKeys[it.k])):null,mmReady?h('span',{class:'mm-x'},'\\('+mmShow(it)+'\\)'):h('span',{class:'mm-t'},it.n),mmReady?h('span',{class:'mm-n'},it.n):null)));
+
+  const wide=it=>it.k.startsWith(MM[MM.length-1].id+'-');
+  mmPalOpen(false);grid.scrollTop=0;
+  if(!items.length){grid.replaceChildren(h('span',{class:'hint'},mmQuery?'找不到符合的符號':mine?'「'+mine.name+'」還是空的。點下方任一分類，在符號上按右鍵，選「加到「'+mine.name+'」」。':'還沒有最近使用的符號，從分類點選後會出現在這裡。'));mmPalFit();return;}
+  grid.replaceChildren(...items.map(it=>h('button',{type:'button',class:'mm-b'+(wide(it)?' wide':''),'data-k':it.k,'aria-label':it.n,
+      title:it.n+'\n'+it.t.replace(/§/g,'').replace(/\n/g,' ')+(mmKeys[it.k]?'\n快速鍵：'+mkLabel(mmKeys[it.k]):'\n按右鍵：加到我的面板、設定快速鍵'),onmousedown:e=>e.preventDefault(),onclick:()=>{mmPalOpen(false);mmInsert(it,false);}},
+    mmKeys[it.k]?h('span',{class:'mm-sk'},mkShort(mmKeys[it.k])):null,mmReady?h('span',{class:'mm-x'},'\\('+(wide(it)?mmShow(it):mmIcon(it))+'\\)'):h('span',{class:'mm-t'},it.n))));
   if(mmReady)MEC.typeset(grid);
+  mmPalFit();
 }
+
+function mmPalOpen(on){
+  const p=mmBox.querySelector('.mm-pal'),b=p.querySelector('.mm-more');
+  p.classList.toggle('open',on);b.textContent=on?'▴':'▾';b.setAttribute('aria-expanded',String(on));
+}
+
+// © math.epi
+function mmPalFit(){
+  if(!mmBox||mmBox.hidden)return;
+  const grid=mmBox.querySelector('.mm-grid');
+  for(const b of grid.querySelectorAll('.mm-b')){
+    const x=b.querySelector('.mm-x svg');if(!x)continue;
+    const hh=x.getBoundingClientRect().height,max=b.clientHeight-4;
+    if(hh>max)b.style.fontSize=Math.max(6,parseFloat(getComputedStyle(b).fontSize)*max/hh)+'px';
+  }
+  mmBox.querySelector('.mm-more').hidden=!grid.parentElement.classList.contains('open')&&grid.scrollHeight<=grid.clientHeight+4;
+}
+
+const MM_SIZE={small:[420,640],big:[940,620]},MM_MIN=[360,380];
+let mmSettle=0,mmPtr=false,mmBig=false,mmPos=null,mmOwn=null,mmPad=null;
+try{const v=JSON.parse(localStorage.getItem(MEC.store+'pos')||'null');if(v&&['l','t','w','h'].every(k=>Number.isFinite(v[k])))mmPos=v;}catch(e){}
+
+function mmPosSave(p){
+  mmPos=p;if(mmBig)return;
+  try{if(p)localStorage.setItem(MEC.store+'pos',JSON.stringify(p));else localStorage.removeItem(MEC.store+'pos');}catch(e){}
+}
+
+function mmFieldEl(ta){
+  if(!ta||!document.contains(ta))return null;
+  const ok=e=>{const r=e.getBoundingClientRect();return r.width>20&&r.height>10&&getComputedStyle(e).visibility!=='hidden';};
+  const a=document.activeElement;if(a&&a._rteTa===ta)return a;
+
+  const v=[...document.querySelectorAll('[contenteditable="true"]')].find(e=>e._rteTa===ta);if(v)return ok(v)?v:null;
+  for(let el=ta,n=0;el&&el!==document.body&&n<3;el=el.parentElement,n++)if(ok(el))return el;
+  return null;
+}
+
+// © math.epi
+let mmGuess=null;
+
+function mmAvoid(){
+  let el=mmFieldEl(lastTa);if(el){mmGuess=null;return [lastTa,el];}
+  if(mmGuess&&(el=mmFieldEl(mmGuess)))return [mmGuess,el];
+  mmGuess=null;let best=0,hit=null;
+  for(const ta of document.querySelectorAll('textarea,input[type="text"]')){
+    if(mmBox.contains(ta)||!isTarget(ta))continue;
+    const e=mmFieldEl(ta);if(!e)continue;
+    const r=e.getBoundingClientRect(),l=Math.max(0,r.left),t=Math.max(0,r.top),w=Math.min(innerWidth,r.right)-l,hh=Math.min(innerHeight,r.bottom)-t;
+    if(w<=20||hh<=10||w*hh<=best)continue;
+
+    const top=document.elementsFromPoint(l+w/2,t+hh/2).find(x=>!mmBox.contains(x));
+    if(!top||!(e.contains(top)||top.contains(e)))continue;
+    best=w*hh;hit=[ta,e];
+  }
+  if(hit)mmGuess=hit[0];
+  return hit||[null,null];
+}
+
+function mmFieldRect(el,ta,room){
+  const r=el.getBoundingClientRect(),max=Math.max(60,room*.35);
+  if(r.height<=max)return {l:r.left,r:r.right,t:r.top,h:r.height};
+  const at=ta.value.length?ta.selectionEnd/ta.value.length:0;
+  return {l:r.left,r:r.right,t:r.top+(r.height-max)*at,h:max};
+}
+
+// © math.epi
+function mmInsets(el){
+  const fr=el?el.getBoundingClientRect():{left:innerWidth/2,right:innerWidth/2};let x=(fr.left+fr.right)/2;
+  let top=0,first=0,bot=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--stagebar'))||0;
+  x=Math.max(1,Math.min(innerWidth-2,x));
+
+  for(let n=0;n<3;n++){
+    const was=top;
+    for(let e of document.elementsFromPoint(x,was+(n?14:2))){
+      if(mmBox.contains(e))continue;
+      for(;e&&e!==document.body;e=e.parentElement){
+        const p=getComputedStyle(e).position;
+        if(p==='fixed'||p==='sticky'){const r=e.getBoundingClientRect();if(r.left<=fr.left+4&&r.right>=fr.right-4&&r.top<=was+(n?14:2)&&r.height<innerHeight/3&&r.bottom<innerHeight*.45)top=Math.max(top,r.bottom);}
+      }
+    }
+    if(!n)first=top;
+    if(top===was)break;
+  }
+  try{const k=window.mathVirtualKeyboard;if(mmVk()&&k&&k.visible)bot=Math.max(bot,k.boundingRect.height);}catch(e){}
+  return [first,bot,top];
+}
+
+function mmScroller(el){
+  for(let p=el.parentElement;p&&p!==document.body&&p!==document.documentElement;p=p.parentElement){
+    const c=getComputedStyle(p);if(/auto|scroll/.test(c.overflowY)&&p.scrollHeight>p.clientHeight+1)return p;
+    if(c.position==='fixed')return null;
+  }
+  return document.scrollingElement;
+}
+
+function mmPush(el,d){
+  const sc=mmScroller(el);if(!sc||!d)return 0;
+  let max=sc.scrollHeight-sc.clientHeight-sc.scrollTop;
+  if(d>max&&sc===document.scrollingElement){
+    const b=document.body,now=parseFloat(getComputedStyle(b).paddingBottom)||0;
+    if(!mmPad)mmPad={old:b.style.paddingBottom};
+    b.style.paddingBottom=now+Math.ceil(d-max)+'px';
+    max=sc.scrollHeight-sc.clientHeight-sc.scrollTop;
+  }
+  d=Math.max(-sc.scrollTop,Math.min(max,d));
+  sc.scrollBy({top:d,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});
+  return d;
+}
+
+function mmPut(l,t,w,hh){
+  Object.assign(mmBox.style,{left:l+'px',top:t+'px',width:w+'px',height:hh+'px',right:'auto',bottom:'auto'});
+  mmBox.classList.toggle('is-wide',w>=820);mmBox.classList.toggle('is-short',hh<500);mmPalFit();
+}
+
+// © math.epi
+let mmBot=0;
+function mmPlace(again){
+  if(!mmBox||mmBox.hidden)return;
+
+  clearTimeout(mmSettle);if(again!=='settled')mmSettle=setTimeout(()=>{if(!mmPtr)mmPlace('settled');},600);
+  const W=document.documentElement.clientWidth,H=innerHeight,[ta,el]=mmAvoid(),[pw,ph]=mmBig?MM_SIZE.big:MM_SIZE.small;
+  const [T,B,T2]=mmInsets(el),sc=el&&mmScroller(el),
+    lo=Math.max(T2,sc&&sc!==document.scrollingElement?sc.getBoundingClientRect().top:0)+8,hi=H-B-8;
+  const f=el&&mmFieldRect(el,ta,hi-lo);
+
+  const need=(a,b)=>f.t<a?f.t-a:f.t+f.h>b?f.t+f.h-b:0;
+
+  const same=B===mmBot;mmBot=B;
+  if(again&&f&&same){
+    const r=mmBox.getBoundingClientRect();
+    if((r.left>=f.r||r.right<=f.l||r.top>=f.t+f.h||r.bottom<=f.t)&&!need(lo,hi))return;
+  }
+  if(mmPos){
+    const w=Math.min(mmPos.w,W-8),hh=Math.min(mmPos.h,H-B-8),l=Math.max(0,Math.min(mmPos.l,W-w)),t=Math.max(0,Math.min(mmPos.t,H-B-hh));
+    const ok=!f||l>=f.r||l+w<=f.l?[lo,hi]:t-8-lo>=f.h?[lo,t-8]:hi-(t+hh+8)>=f.h?[t+hh+8,hi]:null;
+    if(ok){
+      const d=f?need(ok[0],ok[1]):0;
+      if(!d||Math.abs(mmPush(el,d)-d)<2){mmPut(l,t,w,hh);return;}
+    }
+  }
+  const hh=Math.min(mmPos?mmPos.h:ph,hi-T),w0=Math.min(mmPos?mmPos.w:pw,W-16);
+  if(!f){mmPut(W-12-w0<4?(W-w0)/2:W-12-w0,hi-hh,w0,hh);return;}
+  const minW=Math.min(w0,mmBig?640:380),right=W-f.r-24,left=f.l-24;
+  if(right>=minW||left>=minW){
+    const d=mmPush(el,need(lo,hi)),w=Math.min(w0,right>=minW?right:left),mid=f.t-d+f.h/2;
+    mmPut(right>=minW?W-12-w:12,Math.max(T+4,Math.min(mid-hh/2,hi-hh)),w,hh);return;
+  }
+
+  const hs=Math.max(300,Math.min(hh,hi-(lo+f.h+10))),want=Math.max(0,f.t+f.h+10+hs-hi)||Math.min(0,f.t-lo),d=mmPush(el,want);
+  const top=f.t-d+f.h+10,l=mmBig||W<560?(W-w0)/2:Math.max(8,Math.min(f.r-w0,W-12-w0));
+
+  const up=f.t-d-lo-8,down=hi-top;
+  if(down<hs-2&&up>=300&&up>down){const hu=Math.min(hh,up);mmPut(l,f.t-d-8-hu,w0,hu);return;}
+  const hd=down>=300?Math.min(hs,down):hs;mmPut(l,Math.min(top,H-B-hd),w0,hd);
+}
+
+function mmSetBig(on){
+  if(on===mmBig)return;
+  if(on){mmOwn=mmPos;mmPos=null;mmBig=true;}else{mmBig=false;mmPos=mmOwn;}
+  const b=mmBox.querySelector('#mmBig');b.textContent=on?'縮小':'放大';b.title=on?'縮回小視窗':'放大成寬視窗（式子會留著）';
+}
+
+function mmHome(){mmPosSave(null);mmPlace();mmFocus();}
+
+// © math.epi
+function mmDrag(e){
+  const rs=e.target.dataset&&e.target.dataset.rs;
+  if(e.button||(!rs&&(!e.target.closest('.mm-h')||e.target.closest('button'))))return;
+  e.preventDefault();mmMenuClose();
+  const r=mmBox.getBoundingClientRect(),x0=e.clientX,y0=e.clientY;let q=null;
+  const mv=ev=>{
+    const x=ev.clientX-x0,y=ev.clientY-y0;if(!q&&Math.abs(x)+Math.abs(y)<4)return;
+    q={l:r.left,t:r.top,w:r.width,h:r.height};
+    if(!rs){q.l=Math.max(80-r.width,Math.min(innerWidth-80,r.left+x));q.t=Math.max(0,Math.min(innerHeight-40,r.top+y));}
+    else{
+      const [mw,mh]=MM_MIN;
+      if(rs.includes('e'))q.w=Math.max(mw,Math.min(innerWidth-r.left,r.width+x));
+      if(rs.includes('w')){q.w=Math.max(mw,Math.min(r.right,r.width-x));q.l=r.right-q.w;}
+      if(rs.includes('s'))q.h=Math.max(mh,Math.min(innerHeight-r.top,r.height+y));
+      if(rs.includes('n')){q.h=Math.max(mh,Math.min(r.bottom,r.height-y));q.t=r.bottom-q.h;}
+    }
+    mmPut(q.l,q.t,q.w,q.h);
+  };
+  const up=()=>{
+    window.removeEventListener('pointermove',mv);window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',up);
+    if(!q)return;
+
+    q.w=Math.min(q.w,innerWidth);q.h=Math.min(q.h,innerHeight);q.l=Math.max(0,Math.min(q.l,innerWidth-q.w));q.t=Math.max(0,Math.min(q.t,innerHeight-q.h));
+    mmPut(q.l,q.t,q.w,q.h);mmPosSave(q);
+  };
+  window.addEventListener('pointermove',mv);window.addEventListener('pointerup',up);window.addEventListener('pointercancel',up);
+}
+
+let mmWait=false;
+const mmCheck=()=>{mmWait=false;setTimeout(()=>mmPlace(true),0);};
+document.addEventListener('pointerdown',()=>{mmPtr=true;},true);
+for(const n of ['pointerup','pointercancel'])document.addEventListener(n,()=>{mmPtr=false;if(mmWait)mmCheck();},true);
+document.addEventListener('focusin',e=>{
+  if(!mmBox||mmBox.hidden||mmBox.contains(e.target)||!isTarget((e.target&&e.target._rteTa)||e.target))return;
+  if(mmPtr)mmWait=true;else mmCheck();
+});
+window.addEventListener('resize',()=>mmPlace());
 
 // © math.epi
 function openMM(ta){
   if(ta)lastTa=ta;
   if(ta&&ta._tok&&ta._tok.on)ta._tok.editAt(false);
-  mmBox.hidden=false;$('#mmLaunch').hidden=true;MEC.onToggle(true);MEC.place();mmRender();
+  mmGuess=null;mmBox.hidden=false;$('#mmLaunch').hidden=true;MEC.onToggle(true);MEC.place();mmPlace();mmRender();
   const d=mmDraftEl();
   if(ta&&d&&!mmGet().trim()&&ta.selectionStart!==ta.selectionEnd){mmSetVal(ta.value.slice(ta.selectionStart,ta.selectionEnd).trim().replace(/^(\$\$?|\\[(\[])|(\$\$?|\\[)\]])$/g,''));}
   mmEdit=null;
@@ -1046,154 +1893,88 @@ function openMM(ta){
   if(!mlEl&&mlState!=='loading'){let pref='visual';try{pref=localStorage.getItem(MEC.store+'mode')||'visual';}catch(e){}if(pref==='visual')mmSetMode('visual',true);}
 }
 
-function closeMM(){mmVkShow(false);mmMenuClose();mmBox.hidden=true;$('#mmLaunch').hidden=MEC.launcher===false;MEC.onToggle(false);MEC.place();}
+function closeMM(){
+  mmVkShow(false);mmMenuClose();mmBox.querySelector('.mm-set').hidden=true;mmSetBig(false);mmBox.hidden=true;
+  if(mmPad){document.body.style.paddingBottom=mmPad.old;mmPad=null;}
+  $('#mmLaunch').hidden=MEC.launcher===false;MEC.onToggle(false);MEC.place();}
 
 function initMM(){
   const style=document.createElement('style');
-  style.textContent=`.mm{position:fixed;right:16px;bottom:16px;z-index:40;width:min(400px,calc(100vw - 32px));max-height:min(88dvh,720px);display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.28)}
-.mm-h{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line);cursor:move;user-select:none;touch-action:none}.mm-h .hint{flex:1}
-.mm-ed{padding:8px 12px 0}.mm-edl{font-size:12px;color:var(--muted);margin-bottom:3px}
-.mm-pv{min-height:56px;max-height:150px;overflow:auto;margin-top:6px;padding:6px 10px;border:1px dashed var(--line);border-radius:8px;background:var(--soft);font-size:18px;display:flex;align-items:center;justify-content:center}
-.mm-pv mjx-container{margin:0!important;max-width:100%;overflow-x:auto}.mm-err{margin-top:4px;font-size:12.5px;color:var(--danger)}.mm-pv.empty{color:var(--muted);font-size:12.5px}
-.mm-modes{display:flex;gap:4px;margin-bottom:6px}.mm-modes button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
-#mmVisWrap math-field{display:block;width:100%;min-height:58px;font-size:22px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--b-ffffff);color:var(--t-111111);--hue:215;--keyboard-toggle-display:none;--menu-toggle-display:none}
+  style.textContent=`
+.mm{--bg:var(--b-ffffff);--panel:var(--b-ffffff);--soft:#EAF3FC;--hov:#D6E8F9;--ink:#17263C;--muted:#50647F;--line:#C4D8EC;--accent:#175CA8;--accent-ink:#FFFFFF;--danger:#A4332A;--star:#A86A00;--dot:rgba(23,92,168,.12);
+position:fixed;right:12px;bottom:calc(var(--stagebar,0px) + 8px);z-index:40;width:min(420px,calc(100vw - 16px));height:min(640px,calc(100dvh - var(--stagebar,0px) - 16px));display:flex;flex-direction:column;overflow:hidden;background:var(--bg);color:var(--ink);border:1px solid #8FB2D6;border-radius:12px;box-shadow:0 14px 40px rgba(12,32,60,.28);font-size:13px;line-height:1.4}
+.mm.mm-dark{--bg:#18212E;--panel:#18212E;--soft:#212E40;--hov:#2E415A;--ink:#E8EFF9;--muted:#A9BAD1;--line:#3A4D67;--accent:#8BBDF5;--accent-ink:#0C1828;--danger:#FF9C90;--star:#F2C25A;--dot:rgba(139,189,245,.14);color-scheme:dark;border-color:#4A6588;box-shadow:0 14px 40px rgba(0,0,0,.55)}
+.mm>*{flex-shrink:0}.mm[hidden],.mm-launch[hidden],.mm [hidden]{display:none!important}
+.mm button{min-width:0;height:28px;padding:0 7px;border:1px solid transparent;border-radius:6px;background:none;color:inherit;line-height:1;white-space:nowrap}
+.mm button:hover{background:var(--hov)}.mm button:focus-visible{outline:2px solid var(--accent);outline-offset:-1px}
+.mm button[aria-selected="true"],.mm button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.mm input[type="text"],.mm select,.mm textarea{background:var(--panel);color:var(--ink);border:1px solid var(--line);font-size:13px}
+
+.mm-h{display:flex;align-items:center;gap:2px;height:36px;padding:0 6px 0 12px;background:var(--soft);cursor:move;user-select:none;touch-action:none}
+.mm-h b{flex:1;min-width:0;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mm .mm-h .mm-close{font-size:19px}
+
+.mm-nav{display:flex;flex-direction:column;background:var(--soft);border-bottom:1px solid var(--accent)}
+.mm-c{display:flex;align-items:center;gap:4px;padding:2px 8px 4px}.mm-quick{display:flex;gap:2px}.mm-quick i{font-style:normal;color:var(--star)}.mm-quick button[aria-selected="true"] i{color:inherit}
+.mm-find{flex:1;min-width:0;display:flex}.mm .mm-find input{width:100%;height:28px;min-height:0;padding:0 12px;border-radius:14px}.mm-find input::placeholder{color:var(--muted);opacity:1}
+.mm-tabs{flex:1;min-width:0;padding:0 8px}.mm-cats{display:grid;grid-template-columns:repeat(10,minmax(0,1fr))}
+.mm .mm-cats button{height:42px;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:0;border-radius:7px 7px 0 0;font-size:12px}
+.mm-cats b{font:400 16px/1 'STIX Two Text','Cambria Math','Times New Roman',serif}
+
+.mm-pal{position:relative;z-index:3;height:86px;border-bottom:1px solid var(--line)}
+.mm-grid{position:absolute;inset:0 0 auto;height:85px;display:flex;flex-wrap:wrap;align-content:flex-start;gap:2px;padding:6px 34px 6px 8px;overflow:hidden;background:var(--panel)}
+.mm-pal.open .mm-grid{height:auto;min-height:85px;max-height:250px;overflow:auto;border-bottom:1px solid var(--accent);box-shadow:0 12px 22px rgba(12,32,60,.22)}
+.mm .mm-b{position:relative;display:flex;align-items:center;justify-content:center;min-width:34px;height:36px;padding:0 4px;font-size:15px}
+.mm .mm-b.wide{height:44px;padding:0 8px;border-color:var(--line);font-size:13px}
+.mm-x{line-height:1.1;pointer-events:none}.mm-x mjx-container{margin:0!important}.mm-t{font-size:12px}
+.mm-sk{position:absolute;right:1px;top:0;max-width:calc(100% - 2px);overflow:hidden;font:600 8px/1.3 ui-monospace,Menlo,monospace;color:var(--accent);background:var(--soft);border-radius:3px;padding:0 2px}
+.mm .mm-more{position:absolute;right:5px;top:29px;width:26px;padding:0;border-color:var(--line);background:var(--panel);color:var(--muted)}
+
+.mm-tool{display:flex;align-items:center;gap:4px;height:36px;padding:0 8px;overflow:hidden}.mm-tool button{padding:0 6px}
+.mm-modes,.mm-vc,.mm-zoom{display:flex;align-items:center;gap:1px}.mm-vc{padding-left:5px;border-left:1px solid var(--line);color:var(--muted)}.mm-vc.on{color:var(--accent);font-weight:700}
+.mm-zoom{margin-left:auto}.mm-zoom small{min-width:36px;text-align:center;font-size:12px;color:var(--muted)}
+
+.mm-ed{flex:1 1 0;min-height:64px;display:flex;flex-direction:column;overflow:hidden;border-block:1px solid var(--line);background:radial-gradient(var(--dot) 1px,transparent 1.4px) 0 0/16px 16px var(--panel)}
+.mm-ed:focus-within{box-shadow:inset 0 0 0 2px var(--accent)}
+#mmTgs{position:absolute;top:0;width:0;height:0}.mm #mmTgs button{position:absolute;left:0;transform:translateY(-50%);height:1.3em;padding:0;border:0;font:1em/1.3 STIX2,'STIX Two Math',KaTeX_Main,serif;color:var(--ink)}.mm #mmTgs button.off{height:24px;font:12px/24px system-ui,sans-serif;color:var(--muted);opacity:.7}.mm #mmTgs button:hover{background:var(--hov);opacity:1}
+.mm-al label{display:inline-flex;align-items:center;gap:4px;margin-left:6px;color:var(--muted);font-size:12.5px}#mmTg span,#mmTg label{white-space:nowrap;flex:none}#mmTg label input{flex:none;box-sizing:border-box;width:46px;min-width:0;height:24px;min-height:0;margin:0;box-shadow:none;padding:0 4px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);font-size:13px}
+#mmVisWrap{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}.mm-bk{flex:0 1 auto;max-height:36%;overflow:auto;background:var(--panel)}#mmUp{border-bottom:1px dashed var(--line)}#mmDn{border-top:1px dashed var(--line)}.mm .mm-bk button{display:block;width:100%;height:auto;padding:4px 16px;border:0;border-radius:0;text-align:left;font-size:15px;color:var(--ink);background:none;overflow:hidden}.mm .mm-bk button:hover{background:var(--hov)}.mm .mm-bk mjx-container{margin:0!important;text-align:left!important;pointer-events:none}.mm #mmMore{flex:none;align-self:flex-start;height:24px;margin:2px 8px 4px;padding:0 8px;border:0;font-size:12.5px;font-weight:600;color:var(--accent);background:none}.mm #mmMore:hover{background:var(--hov)}#mmLogTip{flex:none;position:relative;z-index:1;padding:6px 12px;border-top:2px solid var(--accent);background:var(--hov);color:var(--ink);font-size:14px;line-height:1.7}#mmLogTip b{font-size:16px}#mmLogTip.s>:not(b){display:none}#mmLogTip small{font-size:13px}#mmLogTip i{font:1.1em STIX2,'STIX Two Math',KaTeX_Main,serif}#mmLogTip sub{font-size:.7em}#mmLogTip kbd{display:inline-block;margin-right:5px;padding:0 7px;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;background:var(--panel);color:var(--ink);font:13px/1.6 system-ui,sans-serif;box-shadow:none}#mmAlLn{position:absolute;width:0;border-left:1.5px dashed var(--accent);opacity:.55;pointer-events:none}.mm .mm-picking{cursor:crosshair}
+.mm .mm-al button.on{background:var(--star);border-color:var(--star)}
+.mm-al{display:flex;align-items:center;gap:3px;height:34px;padding:0 8px;border-top:1px solid var(--line)}.mm-al span{color:var(--muted);font-size:12.5px;padding:0 4px}.mm-al button{height:26px;padding:0 9px;border-radius:6px;font-size:13px}.mm-al button[aria-pressed=true]{background:var(--accent);color:#fff}
+.mm #mmVisWrap math-field{flex:1;min-width:0;width:100%;display:flex;align-items:flex-start;justify-content:flex-start;overflow:auto;padding:12px 16px;border:0;outline:0;background:none;color:var(--ink);--hue:212;--caret-color:var(--accent);--selection-background-color:#2F6FBD;--selection-color:#fff;--contains-highlight-background-color:var(--hov);--placeholder-color:var(--accent)}
 #mmVisWrap math-field::part(virtual-keyboard-toggle),#mmVisWrap math-field::part(menu-toggle){display:none}
-.mm-vc{display:flex;gap:4px;align-items:center;flex-wrap:wrap;margin-top:6px}.mm-lx{margin-top:4px;font-size:11.5px;color:var(--muted);font-family:ui-monospace,Menlo,monospace;word-break:break-all;max-height:3.6em;overflow:auto}
-.mm-grid .mm-b2{grid-column:span 2;cursor:default;min-height:112px}.mm-b2 .mm-x{overflow:visible;line-height:1.1;font-size:13px;min-height:78px;display:flex;align-items:center;justify-content:center}.mm-b2:hover{background:var(--panel)}.mm-2{display:flex;gap:4px;margin-top:3px}.mm-2 button{font-size:12px;padding:2px 8px;border:1px solid var(--line);background:var(--panel);border-radius:6px;cursor:pointer}.mm-2 button:hover{border-color:var(--accent);background:var(--soft)}
-.mm-key{margin-left:6px;font-size:11px;opacity:.75;font-weight:400}.mm-act{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
-.mm-c{display:flex;gap:6px;padding:8px 12px 0}.mm-c select{width:auto;flex:none}
-.mm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:6px;padding:8px 12px;overflow:auto;flex:1;min-height:120px}
-.mm-b{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:58px;padding:4px;border:1px solid var(--line);background:var(--panel);border-radius:8px;min-width:0}
-.mm-b:hover{border-color:var(--accent);background:var(--soft)}.mm-x{font-size:15px;line-height:1.3;max-width:100%;overflow:hidden}.mm-t{font-size:13px;text-align:center}.mm-n{font-size:10.5px;color:var(--muted);line-height:1.2;text-align:center}
-.mm-f{padding:6px 12px 10px;font-size:12px;color:var(--muted);border-top:1px solid var(--line)}.mm-launch{position:fixed;right:16px;bottom:16px;z-index:39;box-shadow:0 4px 14px rgba(0,0,0,.2)}
+.mm textarea#mmDraft{flex:1 1 0;width:100%;min-height:0;height:auto;padding:12px 14px;border:0;border-radius:0;outline:0;resize:none;background:none;font:15px/1.6 ui-monospace,'JetBrains Mono',Menlo,Consolas,monospace}
+.mm-pv{flex:1.4 1 0;min-height:0;display:flex;align-items:safe center;justify-content:safe center;overflow:auto;padding:8px;border-top:1px dashed var(--line)}.mm-pv mjx-container{margin:0!important}.mm-pv.empty{font-size:13px!important;color:var(--muted)}
+.mm-err{padding:3px 12px;font-size:12px;color:var(--danger)}
+.mm-calc{display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:3px 8px}.mm .mm-calc button{border-color:var(--line);height:26px}.mm-cres{flex-basis:100%;font-size:12px;color:var(--muted)}.mm-cres:empty{display:none}.mm-cres.bad{color:var(--danger)}.mm-cres.ok{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;padding:4px 8px;background:var(--soft);border-radius:7px;color:var(--ink)}.mm-cpv{font-size:14px}.mm-cnote{flex-basis:100%;font-size:11px;color:var(--muted)}
+.mm-lx{height:24px;padding:3px 12px;font:12px/18px ui-monospace,Menlo,Consolas,monospace;color:var(--muted);background:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
-.mm{--bg:var(--b-f7f9fc);--panel:var(--b-ffffff);--soft:var(--b-edf1f8);--ink:#1A2233;--muted:#53607A;--line:var(--l-d8dee8);--accent:#1E407C;--accent-ink:#FFFFFF;--danger:#A4332A;--mm-head:#14274A;--mm-btn:#1E407C;background:var(--bg);color:var(--ink);width:min(440px,calc(100vw - 32px));max-height:min(calc(100dvh - 32px),800px);border-radius:14px;overflow:auto;box-shadow:0 16px 44px rgba(12,22,44,.28)}
-.mm.mm-dark{--bg:#111827;--panel:#1A2336;--soft:#202B42;--ink:#E8EEF9;--muted:#A3B1CC;--line:var(--l-2e3b57);--accent:#8FB4F0;--accent-ink:#0B1120;--danger:#FF9C90;--mm-head:#0B1120;--mm-btn:#2F5FB3;color-scheme:dark;box-shadow:0 16px 44px rgba(0,0,0,.55)}
-.mm>*{flex-shrink:0}
-.mm-h{position:sticky;top:0;z-index:2;background:var(--mm-head);color:#fff;border:0;padding:0 10px 0 14px;min-height:48px;gap:10px}
-.mm-logo{width:26px;height:26px;border:1px solid var(--l-8fb4f0);border-radius:7px;display:flex;align-items:center;justify-content:center;color:#BFD6FF;font:17px/1 'STIX Two Text','Times New Roman',serif}
-.mm-h b{font-size:15px;letter-spacing:.08em}.mm-h .mm-sp{flex:1}
-.mm-h button{font:inherit;font-size:12.5px;background:transparent;color:#E4ECFA;border:1px solid #5A7099;border-radius:7px;padding:3px 10px;cursor:pointer}
-.mm-h button:hover{background:rgba(255,255,255,.12)}
-.mm-h .mm-close{border-color:transparent;font-size:20px;line-height:1;padding:6px 10px}
-.mm-kbd{font:11px ui-monospace,'JetBrains Mono',Menlo,monospace;color:#C5D3EA;border:1px solid #5A7099;border-radius:5px;padding:1px 7px}
-.mm .btn{background:var(--panel);color:var(--ink);border-color:var(--line);border-radius:8px}
-.mm .btn:hover{border-color:var(--accent)}
-.mm input,.mm select,.mm textarea{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:9px}
-.mm .hint{color:var(--muted)}
-.mm-ed{padding:12px 16px 0}.mm-edl{display:none}
-.mm-modes{display:inline-flex;gap:2px;padding:3px;background:var(--soft);border-radius:10px;margin-bottom:10px}
-.mm .mm-modes .btn{border:0;background:transparent;color:var(--muted);border-radius:7px;padding:4px 14px}
-.mm .mm-modes .btn[aria-pressed="true"]{background:var(--panel);color:var(--accent);font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,.16)}
-.mm #mmVisWrap math-field{min-height:76px;font-size:24px;padding:10px 12px;border:1.5px solid var(--accent);border-radius:10px;background:var(--panel);color:var(--ink);--caret-color:var(--accent);--selection-background-color:#2F5FB3;--selection-color:#fff;--contains-highlight-background-color:var(--soft);--placeholder-color:var(--accent);display:flex;align-items:center;justify-content:center}
-.mm textarea#mmDraft{border:1.5px solid var(--accent);font-family:ui-monospace,'JetBrains Mono',Menlo,monospace;font-size:13.5px;padding:8px 10px}
-.mm-calc{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:6px}.mm-cres{flex-basis:100%;font-size:12px;color:var(--muted)}.mm-cres:empty{display:none}.mm-cres.bad{color:var(--danger)}.mm-cres.ok{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;padding:4px 8px;background:var(--soft);border-radius:7px;color:var(--ink)}.mm-cpv{font-size:14px}.mm-cnote{flex-basis:100%;font-size:10.5px;color:var(--muted)}
-.mm-lx{margin-top:6px;padding:5px 10px;background:var(--soft);border-radius:7px;font-size:11px}.mm-lx:empty{display:none}
-.mm-pv{background:var(--panel);border:1px solid var(--line);border-radius:10px}
-.mm-act{gap:8px;margin-top:10px;flex-wrap:nowrap}
-.mm .mm-act .btn{min-height:40px;white-space:nowrap}
-.mm .mm-act .btn.primary{flex:1;background:var(--mm-btn);border-color:var(--mm-btn);color:#fff;font-weight:700}
-.mm .mm-act .mm-clr{background:transparent;border-color:transparent;color:var(--muted)}
-.mm-act .mm-key{font:10.5px ui-monospace,'JetBrains Mono',Menlo,monospace;border:1px solid currentColor;border-radius:4px;padding:0 4px;opacity:.7}
-.mm-c{margin-top:12px;padding:12px 16px 0;border-top:1px solid var(--line);gap:8px}.mm-c input{flex:1;min-width:0}
-.mm-grid{grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:minmax(66px,max-content);gap:8px;padding:12px 16px;min-height:160px;flex:1 1 160px}
-.mm-b{color:var(--ink);border-radius:10px;cursor:pointer}.mm-x{font-size:16px}
-.mm .mm-2 button{color:var(--ink)}
-.mm-f{padding:9px 16px;font-size:11.5px}
-.mm #mmVisWrap math-field:focus,.mm #mmVisWrap math-field:focus-within,.mm textarea#mmDraft:focus{outline:2px solid var(--accent);outline-offset:1px}
-.mm{overflow-x:hidden}.mm[hidden],.mm-launch[hidden],.mm-pv[hidden]{display:none!important}
-@media (max-width:460px){.mm .mm-act{flex-wrap:wrap}.mm .mm-act .btn.primary{flex:1 1 100%}.mm-act .mm-key{display:none}}
+.mm-act{display:flex;align-items:center;gap:6px;padding:7px 8px 5px}.mm .mm-act select{flex:none;width:104px;height:32px;min-height:0;padding:0 4px;border-radius:7px}
+.mm .mm-act button{height:32px}.mm .mm-act .mm-go{flex:1;background:var(--accent);color:var(--accent-ink);font-size:14px;font-weight:700}.mm .mm-act .mm-go:hover{filter:brightness(1.1)}.mm .mm-act .mm-go2{border-color:var(--accent);color:var(--accent)}
+.mm-key{margin-left:6px;font:11px ui-monospace,Menlo,monospace;opacity:.8}.mm .mm-act .mm-key{display:none}
+.mm-foot{display:flex;align-items:center;gap:10px;height:20px;padding:0 22px 4px 10px;font-size:12px;color:var(--muted);white-space:nowrap}
+.mm.mm:not(.is-wide) .msg .mm-copy{display:none}.mm-f{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}.mm-copy{flex:none;display:flex;gap:6px;max-width:55%}.mm .mm-copy .copybtn{height:16px;padding:0 2px;border:0;font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis}.mm-upd{color:var(--accent);font-weight:700;cursor:help}
 
-.mm{--glow:rgba(47,128,237,.30);--dot:rgba(30,64,124,.13);right:12px;bottom:calc(var(--stagebar,0px) + 8px);width:min(376px,calc(100vw - 24px));height:min(640px,calc(100dvh - var(--stagebar,0px) - 16px));max-height:calc(100dvh - var(--stagebar,0px) - 16px);border-color:var(--l-9db3d6);border-radius:12px}
-.mm.mm-dark{--glow:rgba(96,165,250,.38);--dot:rgba(143,180,240,.16);border-color:var(--l-34528a)}
-.mm-h{min-height:40px;padding:0 6px 0 11px;gap:8px;background:linear-gradient(rgba(255,255,255,.045) 1px,transparent 1px) 0 0/100% 10px,linear-gradient(90deg,rgba(255,255,255,.045) 1px,transparent 1px) 0 0/10px 100%,linear-gradient(100deg,#0D1B38,#1C3C76)}
-.mm.mm-dark .mm-h{background:linear-gradient(rgba(255,255,255,.04) 1px,transparent 1px) 0 0/100% 10px,linear-gradient(90deg,rgba(255,255,255,.04) 1px,transparent 1px) 0 0/10px 100%,linear-gradient(100deg,#070D1A,#14264A)}
-.mm-h::after{content:'';position:absolute;left:0;right:0;bottom:0;height:2px;background:linear-gradient(90deg,var(--b-22d3ee),var(--b-3b82f6) 55%,transparent)}
-.mm-logo{width:23px;height:23px;font-size:15px;border-color:#5EC8F2;color:#D6F2FF;box-shadow:0 0 9px rgba(56,189,248,.55),inset 0 0 6px rgba(56,189,248,.35)}
-.mm-h b{font-size:14px;letter-spacing:.14em}
-.mm-h button{font-size:11.5px;padding:1px 8px;border-radius:5px}.mm-h .mm-close{font-size:19px;padding:5px 8px}
-.mm-kbd{font-size:10px;padding:0 5px}
-.mm-ed{position:relative;padding:7px 12px 0}
-.mm-modes{margin-bottom:6px;padding:2px;border-radius:8px}.mm .mm-modes .btn{padding:2px 10px;font-size:12px;border-radius:6px;min-height:0}
-.mm-vc{position:absolute;top:7px;right:12px;margin:0;gap:3px;flex-wrap:nowrap}.mm-vc .hint{font-size:11px;white-space:nowrap}
-.mm .mm-vc .btn{font-size:11px;padding:2px 5px;min-height:0;border-radius:5px;white-space:nowrap}
-.mm #mmVisWrap math-field{min-height:50px;max-height:130px;overflow:auto;font-size:20px;padding:4px 10px;border-radius:8px;background:radial-gradient(var(--dot) 1px,transparent 1.3px) 0 0/11px 11px var(--panel);box-shadow:0 0 0 3px var(--glow)}
-.mm textarea#mmDraft{height:48px;min-height:42px;font-size:12.5px;padding:5px 9px;border-radius:8px;box-shadow:0 0 0 3px var(--glow)}
-.mm #mmVisWrap math-field:focus,.mm #mmVisWrap math-field:focus-within,.mm textarea#mmDraft:focus{outline:1px solid var(--accent);outline-offset:0}
-.mm-pv{min-height:36px;max-height:86px;margin-top:6px;padding:3px 8px;font-size:16px;border-radius:8px}.mm-pv.empty{font-size:11.5px}
-.mm-sup{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:2px 10px;margin-top:5px;font-size:11.5px;color:var(--muted)}
-.mm-sup label{display:inline-flex;align-items:center;gap:4px;cursor:pointer;white-space:nowrap}.mm-sup input{margin:0}
-.mm-lx{margin-top:5px;padding:1px 8px;font-size:10.5px;max-height:2.9em;border-left:2px solid var(--accent);border-radius:0 5px 5px 0}
-.mm-err{font-size:11.5px}
-.mm-act{margin-top:7px;gap:6px}.mm .mm-act .btn{min-height:30px;padding:2px 10px;font-size:12.5px;border-radius:7px}
-.mm .mm-act .btn.primary{background:linear-gradient(180deg,var(--b-2d6bd0),#1E4A95);border-color:var(--l-1e4a95);box-shadow:0 2px 10px var(--glow),inset 0 1px 0 rgba(255,255,255,.22)}
-.mm-act .mm-key{font-size:9.5px;margin-left:5px}
-.mm-c{margin-top:8px;padding:7px 12px 0;gap:6px}.mm .mm-c input,.mm .mm-c select{font-size:12px;padding:3px 8px;height:28px;border-radius:7px}
-.mm .mm-c input:focus{outline:0;border-color:var(--accent);box-shadow:0 0 0 3px var(--glow)}
-.mm-grid{grid-template-columns:repeat(6,minmax(0,1fr));grid-auto-rows:max-content;align-content:start;gap:5px;padding:8px 12px;min-height:116px;flex:1 1 0;background:var(--soft)}
-.mm-b{position:relative;gap:0;min-height:50px;padding:3px 2px;border-radius:7px;transition:border-color .12s,box-shadow .12s,transform .12s}
-.mm-b::before{content:'';position:absolute;left:-1px;top:-1px;width:8px;height:8px;border:solid transparent;border-width:2px 0 0 2px;border-radius:7px 0 0 0}
-button.mm-b:hover,button.mm-b:focus-visible{background:var(--panel);border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),0 3px 12px var(--glow);transform:translateY(-1px)}
-button.mm-b:hover::before,button.mm-b:focus-visible::before{border-color:#22D3EE}
-.mm-x{font-size:13.5px;line-height:1.25}.mm-t{font-size:11.5px}.mm-n{font-size:9.5px;line-height:1.15}
-.mm-grid .mm-b2{grid-column:span 3;min-height:88px}.mm-b2 .mm-x{min-height:56px;font-size:12px}.mm .mm-2 button{font-size:11px;padding:1px 7px}
-.mm-f{padding:4px 12px 5px;font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mm-copy{flex:none;display:flex;justify-content:flex-end;align-items:center;gap:6px;padding:0 8px 3px}.mm-upd{font-size:10.5px;line-height:1.5;color:var(--accent);font-weight:700;cursor:help}.mm-copy .copybtn{font-size:10.5px;line-height:1.5;padding:0 4px;color:var(--muted)}.mm-copy .copybtn:hover{color:var(--accent)}
-@media (prefers-reduced-motion:reduce){.mm-b{transition:none}button.mm-b:hover{transform:none}}
-@media (max-width:460px){.mm-ed .mm-vc{position:static;margin-top:5px}.mm-grid{grid-template-columns:repeat(5,minmax(0,1fr))}.mm-grid .mm-b2{grid-column:span 5}.mm .mm-act .btn.primary{flex:1 1 auto}.mm .mm-act{flex-wrap:nowrap}.mm-h .mm-kbd{display:none}}
+.mm-set{position:absolute;right:6px;top:36px;z-index:8;display:grid;gap:2px;padding:6px;background:var(--panel);border:1px solid var(--accent);border-radius:9px;box-shadow:0 10px 28px rgba(12,32,60,.3)}
+.mm-set label{display:flex;align-items:center;gap:7px;padding:5px 8px;cursor:pointer}.mm-set input{width:auto;margin:0;accent-color:var(--accent)}.mm-set button{text-align:left}.mm-set p{max-width:240px;margin:2px 8px 4px;font-size:12px;color:var(--muted);white-space:normal}
 
-.mm-h{gap:6px}.mm-h b{letter-spacing:.1em;white-space:nowrap}.mm-h button{white-space:nowrap;padding:1px 6px}
-.mm-ed,.mm-c,.mm-grid,.mm-f{padding-left:10px;padding-right:10px}.mm-vc{right:10px}
-.mm .mm-modes .btn{padding:2px 8px;white-space:nowrap}
-.mm .mm-c select{width:136px}
-.mm .mm-act .btn{padding:2px 7px}.mm-act{gap:5px}
-.mm-grid{gap:4px}
-.mm-sk{position:absolute;right:2px;top:1px;max-width:calc(100% - 4px);overflow:hidden;white-space:nowrap;font:600 7.5px/1.3 ui-monospace,Menlo,monospace;color:var(--accent);background:var(--soft);border-radius:3px;padding:0 2px}
-.mm-b.has-sk{padding-top:10px}
-@media (max-width:420px){.mm .mm-act .mm-key,.mm-vc .hint{display:none}}
-.mm-launch{bottom:calc(var(--stagebar,0px) + 16px)}
+.mm-rs{position:absolute;z-index:7;touch-action:none}.mm-rs.e,.mm-rs.w{top:36px;bottom:18px;width:6px;cursor:ew-resize}.mm-rs.e{right:0}.mm-rs.w{left:0}.mm-rs.n,.mm-rs.s{left:18px;right:18px;height:5px;cursor:ns-resize}.mm-rs.n{top:0}.mm-rs.s{bottom:0}
+.mm-rs.se,.mm-rs.sw{bottom:0;width:18px;height:18px}.mm-rs.sw{left:0;cursor:nesw-resize}.mm-rs.se{right:0;cursor:nwse-resize;background:linear-gradient(135deg,transparent 55%,var(--muted) 56% 62%,transparent 63% 74%,var(--muted) 75% 81%,transparent 82%)}
 
-.mm .mm-c .mm-find{position:relative;flex:1;min-width:0;display:flex}
-.mm-find::before{content:'';position:absolute;left:10px;top:8px;width:8px;height:8px;border:1.5px solid var(--muted);border-radius:50%;pointer-events:none}
-.mm-find::after{content:'';position:absolute;left:18px;top:17px;width:5px;height:1.5px;background:var(--muted);transform:rotate(45deg);pointer-events:none}
-.mm .mm-c .mm-find input{width:100%;padding-left:30px}
-.mm .mm-c select{width:104px}
-.mm-tabs{margin:7px 10px 8px;padding:4px;border-radius:9px;border:1px solid #2B4A80;background:linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px) 0 0/100% 9px,linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px) 0 0/9px 100%,linear-gradient(160deg,#0B1630,#132850);display:flex;flex-direction:column}
-.mm.mm-dark .mm-tabs{background-color:#070D1A;border-color:#24406E}
-.mm-cats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1px;background:rgba(94,200,242,.16)}
-.mm .mm-tabs button{position:relative;font:inherit;cursor:pointer;border:0;color:#B9CBEA;white-space:nowrap;min-width:0;overflow:hidden;transition:background-color .12s,color .12s,box-shadow .12s}
-.mm .mm-cats button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;height:36px;padding:0;background:#0F1F40;line-height:1}
-.mm.mm-dark .mm-cats button{background:#0A1429}
-.mm-cats b{font:400 14px/16px 'STIX Two Text','Cambria Math','Times New Roman',serif;color:#7DD3FC;letter-spacing:0}
-.mm-cats span{font-size:10px;letter-spacing:.06em}
-.mm .mm-tabs button:hover,.mm .mm-tabs button:focus-visible{background:#1D3A6E;color:#fff}
-.mm .mm-tabs button[aria-selected="true"]{background:linear-gradient(180deg,#2563C9,#1A448F);color:#fff;box-shadow:inset 0 0 0 1px #5FD8F5,0 0 10px rgba(34,211,238,.45)}
-.mm-tabs button[aria-selected="true"] b{color:#fff}
-.mm .mm-cats button[aria-selected="true"]::after{content:'';position:absolute;left:22%;right:22%;bottom:1px;height:2px;border-radius:2px;background:#67E8F9;box-shadow:0 0 6px #22D3EE}
-.mm-menu{position:fixed;z-index:100001;min-width:196px;padding:4px;border-radius:9px;border:1px solid #2F5FA8;background:linear-gradient(160deg,#0B1630,#132850);color:#E4ECFA;box-shadow:0 12px 34px rgba(0,0,0,.4),0 0 14px rgba(34,211,238,.18);font-size:12.5px}
-.mm-menu .mm-menu-h{padding:3px 10px 5px;margin-bottom:3px;font-size:11px;color:#8FB4E8;border-bottom:1px solid rgba(94,200,242,.22);max-width:240px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.mm.is-wide .mm-nav{flex-direction:row-reverse;align-items:center}.mm.is-wide .mm-find{flex:none;width:130px}
+.mm.is-wide .mm-act select{width:150px;margin-right:auto}.mm.is-wide .mm-act .mm-go{flex:none;padding:0 22px}.mm.is-wide .mm-act .mm-key{display:inline}
+.mm.is-short .mm-pal{height:46px}.mm.is-short .mm-pal:not(.open) .mm-grid{height:45px}.mm.is-short .mm-more{top:9px}
+.mm-launch{position:fixed;right:16px;bottom:calc(var(--stagebar,0px) + 16px);z-index:39;box-shadow:0 4px 14px rgba(0,0,0,.2)}
+@media (max-width:400px){.mm-vc,.mm-tool{gap:0}.mm-tool button{padding:0 4px}.mm .mm-cats button{font-size:11px}}
+.mm-menu{position:fixed;z-index:100001;min-width:196px;padding:4px;border-radius:9px;border:1px solid #175CA8;background:#fff;color:#17263C;box-shadow:0 10px 28px rgba(12,32,60,.3);font-size:12.5px}
+.mm-menu .mm-menu-h{padding:3px 10px 5px;margin-bottom:3px;font-size:11px;color:#50647F;border-bottom:1px solid #C4D8EC;max-width:240px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .mm-menu button{display:flex;align-items:center;gap:8px;width:100%;font:inherit;text-align:left;color:inherit;background:none;border:0;border-radius:6px;padding:5px 10px;cursor:pointer;white-space:nowrap}
-.mm-menu button i{font-style:normal;width:12px;text-align:center;color:#22D3EE}
-.mm-menu button:hover,.mm-menu button:focus-visible{background:#2158B3;outline:0}
-.mm-menu button:hover i,.mm-menu button:focus-visible i{color:#fff}
-.mm-menu hr{border:0;border-top:1px solid rgba(94,200,242,.22);margin:3px 4px}
-
-.mm{--gold-bg:#FFF6E0;--gold-line:#EDB549;--gold-ink:#6B4300;--gold-on:#FFC53D;--gold-grid:#FFF9EB}
-.mm.mm-dark{--gold-bg:#2A2110;--gold-line:#8A6A24;--gold-ink:#FFD980;--gold-on:#F5B82E;--gold-grid:#211C12}
-.mm-quick{display:grid;grid-template-columns:repeat(2,minmax(0,1.25fr)) minmax(0,1fr);gap:6px;margin-top:8px;padding:8px 10px 0;border-top:1px solid var(--line)}
-.mm .mm-quick button{display:flex;align-items:center;justify-content:center;gap:5px;height:30px;min-width:0;padding:0 4px;font:inherit;font-size:12px;font-weight:700;white-space:nowrap;cursor:pointer;border-radius:15px;border:1px solid var(--gold-line);background:var(--gold-bg);color:var(--gold-ink);transition:box-shadow .12s,background-color .12s}
-.mm-quick i{font-style:normal;font-size:12px}
-.mm-quick small{font:700 9.5px/1.5 ui-monospace,Menlo,monospace;min-width:15px;border-radius:8px;padding:0 3px;background:rgba(237,181,73,.32)}
-.mm .mm-quick button[data-cat="recent"]{border-color:var(--line);background:var(--panel);color:var(--muted);font-weight:400}
-.mm .mm-quick button:hover,.mm .mm-quick button:focus-visible{box-shadow:0 0 0 2px rgba(245,184,46,.45)}
-.mm .mm-quick button[aria-selected="true"]{background:var(--gold-on);border-color:var(--gold-on);color:#2A1A00;font-weight:700;box-shadow:0 2px 10px rgba(245,170,30,.5)}
-.mm-quick button[aria-selected="true"] small{background:rgba(255,255,255,.6)}
-.mm .mm-quick+.mm-c{margin-top:6px;padding-top:0;border-top:0}
-.mm .mm-grid.mine{background:var(--gold-grid);box-shadow:inset 0 2px 0 var(--gold-on)}
-@media (prefers-reduced-motion:reduce){.mm .mm-tabs button,.mm .mm-quick button{transition:none}}
+.mm-menu button i{font-style:normal;width:12px;text-align:center;color:#175CA8}
+.mm-menu button:hover,.mm-menu button:focus-visible{background:#D6E8F9;outline:0}
+.mm-menu hr{border:0;border-top:1px solid #C4D8EC;margin:3px 4px}
+.mm-menu.mm-dark{border-color:#8BBDF5;background:#18212E;color:#E8EFF9}.mm-menu.mm-dark .mm-menu-h{color:#A9BAD1;border-color:#3A4D67}.mm-menu.mm-dark button i{color:#8BBDF5}.mm-menu.mm-dark button:hover,.mm-menu.mm-dark button:focus-visible{background:#2E415A}.mm-menu.mm-dark hr{border-color:#3A4D67}
 .mk-ov{position:fixed;inset:0;z-index:100000;background:rgba(10,18,36,.5);display:flex;align-items:center;justify-content:center;padding:10px}
 .mk{width:min(560px,100%);max-height:calc(100dvh - 20px);display:flex;flex-direction:column;background:var(--b-ffffff);color:var(--t-1a2233);border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,.35);overflow:hidden}
-.mk-h{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 14px;background:linear-gradient(100deg,#0D1B38,#1C3C76);color:#fff;border-bottom:2px solid #22D3EE}
+.mk-h{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 14px;background:#175CA8;color:#fff}
 .mk-h button{font:inherit;font-size:19px;line-height:1;background:none;border:0;color:#fff;cursor:pointer;padding:4px 8px}
 .mk-b{overflow:auto;padding:10px 14px 14px;display:flex;flex-direction:column;gap:8px}.mk-b>*{flex-shrink:0}
 .mk p{margin:0;font-size:13px;color:var(--t-53607a);line-height:1.6}.mk h4{margin:4px 0 0;font-size:13.5px}
@@ -1209,24 +1990,28 @@ button.mm-b:hover::before,button.mm-b:focus-visible::before{border-color:#22D3EE
   document.head.append(style);
   const close=h('button',{type:'button',class:'mm-close','aria-label':'關閉數學式編輯器',title:'關閉（Esc）',onclick:closeMM},'×');
 
-  const themeBtn=h('button',{type:'button',id:'mmTheme',onmousedown:e=>e.preventDefault()});
-  const setTheme=(dark,save)=>{mmBox.classList.toggle('mm-dark',dark);themeBtn.textContent=dark?'淺色':'深色';themeBtn.title='切換成'+(dark?'淺色':'深色')+'外觀';themeBtn.setAttribute('aria-label',themeBtn.title);if(save){try{localStorage.setItem(MEC.store+'theme',dark?'dark':'light');}catch(e){}}};
-  themeBtn.addEventListener('click',()=>setTheme(!mmBox.classList.contains('mm-dark'),true));
-  const hd=h('div',{class:'mm-h',title:'按住這一列可以拖曳移動'},h('span',{class:'mm-logo','aria-hidden':'true'},'Σ'),h('b',{},'數學式編輯器'),h('span',{class:'mm-sp'}),gkBind(h('span',{class:'mm-kbd'}),'open',(t,el)=>{el.textContent=t;}),h('button',{type:'button',id:'mmKeysBtn',title:'替常用符號設定快速鍵',onmousedown:e=>e.preventDefault(),onclick:()=>openKeyDlg()},'快速鍵'),themeBtn,close);
+  const themeChk=h('input',{type:'checkbox',id:'mmTheme'});
+  const setTheme=(dark,save)=>{mmBox.classList.toggle('mm-dark',dark);themeChk.checked=dark;if(save){try{localStorage.setItem(MEC.store+'theme',dark?'dark':'light');}catch(e){}}};
+  themeChk.addEventListener('change',()=>setTheme(themeChk.checked,true));
+  const hb=(attrs,...kids)=>h('button',{type:'button',onmousedown:e=>e.preventDefault(),...attrs},...kids);
+  const setBtn=hb({id:'mmSetBtn',title:'數學鍵盤、數字次方自動跳出、深色外觀','aria-expanded':'false',onclick:()=>setShow(set.hidden)},'設定');
+  const hd=h('div',{class:'mm-h',title:'按住這一列可以拖曳移動；按兩下回到自動位置',ondblclick:e=>{if(!e.target.closest('button'))mmHome();}},h('b',{},'Σ 數學式編輯器'),
+    hb({id:'mmKeysBtn',title:'替常用符號設定快速鍵',onclick:()=>openKeyDlg()},'快速鍵'),setBtn,
+    hb({id:'mmBig',title:'放大成寬視窗（式子會留著）',onclick:()=>{mmSetBig(!mmBig);mmPlace();mmFocus();}},'放大'),close);
   const search=h('input',{type:'text',id:'mmSearch',placeholder:'搜尋：分數、根號、alpha','aria-label':'搜尋符號'});
   search.oninput=()=>{mmQuery=search.value;mmRender();};
   const mode=h('select',{id:'mmMode','aria-label':'公式符號'},h('option',{value:'auto'},MM_PAREN?'自動加 \\(…\\)':'自動加 $'),h('option',{value:'inline'},MM_PAREN?'行內 \\(…\\)':'行內 $…$'),h('option',{value:'display'},MM_PAREN?'獨立 \\[…\\]':'獨立 $$…$$'),h('option',{value:'raw'},MM_PAREN?'不加符號':'不加 $'));
   mode.title='插入時要不要加 $：\n自動加 $＝依游標位置判斷\n行內＝放在句子中間\n獨立＝單獨一行置中\n不加 $＝游標已在公式內';
-  const draft=h('textarea',{id:'mmDraft',rows:2,spellcheck:false,placeholder:'在這裡輸入公式，例如 2x^2+y=1；也可以按下方符號。',oninput:mmDraftChanged});
+  const draft=h('textarea',{id:'mmDraft',rows:2,spellcheck:false,placeholder:'在這裡輸入公式，例如 2x^2+y=1；也可以按上方符號。',oninput:mmDraftChanged});
   const pv=h('div',{id:'mmPrev',class:'mm-pv empty'},'（公式預覽會顯示在這裡）');
   const er=h('div',{id:'mmErr',class:'mm-err',hidden:true});
   const K1=IS_MAC?'⌘+Enter':'Ctrl+Enter',K2=KEY_ALT+'+Enter';
-  const ins=h('button',{type:'button',class:'btn primary small',title:'快速鍵 '+K1,onclick:()=>mmCommit(true)},'插入並關閉',h('span',{class:'mm-key'},K1));
-  const ins2=h('button',{type:'button',class:'btn small',title:'快速鍵 '+K2,onclick:()=>mmCommit(false)},'連續插入',h('span',{class:'mm-key'},K2));
-  const clr=h('button',{type:'button',class:'btn small mm-clr',onclick:()=>{mmEdit=null;mmClearVal();mmDisp=false;mmPrev();mmFocus();}},'清除');
-  const mB=(m,n)=>{const b=h('button',{type:'button',class:'btn small','data-m':m,onmousedown:e=>e.preventDefault(),onclick:()=>mmSetMode(m)},n);return b;};
-  const modes=h('div',{class:'mm-modes'},mB('visual','視覺輸入'),mB('text','LaTeX 文字'));
-  const ctl=(n,cmd,tip)=>h('button',{type:'button',class:'btn small',title:tip,onmousedown:e=>e.preventDefault(),onclick:()=>{if(mlEl){mlEl.focus();mlEl.executeCommand(cmd);mmPrev();}}},n);
+  const ins=h('button',{type:'button',class:'mm-go',title:'快速鍵 '+K1,onclick:()=>mmCommit(true)},'插入並關閉',h('span',{class:'mm-key'},K1));
+  const ins2=h('button',{type:'button',class:'mm-go2',title:'快速鍵 '+K2,onclick:()=>mmCommit(false)},'連續插入',h('span',{class:'mm-key'},K2));
+  const clr=h('button',{type:'button',class:'mm-clr',onclick:()=>{mmEdit=null;mmClearVal();mmDisp=false;mmPrev();mmFocus();}},'清除');
+  const mB=(m,n)=>{const b=h('button',{type:'button','data-m':m,title:m==='visual'?'直接看著式子輸入':'改用文字輸入 LaTeX',onmousedown:e=>e.preventDefault(),onclick:()=>mmSetMode(m)},n);return b;};
+  const modes=h('div',{class:'mm-modes'},mB('visual','視覺'),mB('text','LaTeX'));
+  const ctl=(n,cmd,tip)=>h('button',{type:'button',title:tip+'（游標要在矩陣或聯立方程式裡）',onmousedown:e=>e.preventDefault(),onclick:()=>{if(mlEl){mlEl.focus();mlEl.executeCommand(cmd);mmPrev();}}},n);
   const supChk=h('input',{type:'checkbox',id:'mmSupAuto'});supChk.checked=mmSupAuto();
   supChk.addEventListener('change',()=>{try{localStorage.setItem(MEC.store+'supauto',supChk.checked?'on':'off');}catch(e){}if(mlEl){try{mlEl.smartSuperscript=supChk.checked;}catch(e){}mlEl.focus();}});
   const supBox=h('label',{title:'打開後：次方的第一個字是數字時，打完那一個數字就自動回到原位置（例如打 x^2+1 不用按 →）。要打多位數或 2a+1 時，按 ← 回到上標。'},supChk,'數字次方自動跳出');
@@ -1237,23 +2022,31 @@ button.mm-b:hover::before,button.mm-b:focus-visible::before{border-color:#22D3EE
   const calcRow=h('div',{class:'mm-calc'},h('span',{class:'hint',title:'有選取就只算選取的部分；結果僅供驗算參考'},'驗算'),
     calcBtn('計算','eval','算出結果，例如 1/2＋1/3 → 5/6'),calcBtn('化簡','simp','化簡，例如 (x²−1)/(x−1) → x＋1'),calcBtn('展開','expand','展開，例如 (x＋1)³ → x³＋3x²＋3x＋1'),calcBtn('小數值','num','算成小數，例如 √2 → 1.414…'),
     h('div',{id:'mmCalcRes',class:'mm-cres',role:'status','aria-live':'polite'}));
-  const visWrap=h('div',{id:'mmVisWrap',hidden:true},
-    h('div',{class:'mm-vc'},h('span',{class:'hint',title:'矩陣、聯立方程式增減列與欄'},'矩陣'),ctl('＋列','addRowAfter','在目前這一列下面加一列'),ctl('＋欄','addColumnAfter','在目前這一欄右邊加一欄'),ctl('−列','removeRow','刪除目前這一列'),ctl('−欄','removeColumn','刪除目前這一欄')),
-    h('div',{class:'mm-sup'},h('span',{},'空白鍵：加空白／跳出上下標'),supBox,vkBox),
-    ...(MM_CALC_ON?[calcRow]:[]),
-    h('div',{id:'mmLx',class:'mm-lx'}));
-  const ed=h('div',{class:'mm-ed'},h('div',{class:'mm-edl'},'公式輸入框（不用打 $）'),modes,visWrap,draft,pv,er,h('div',{class:'mm-act'},ins,ins2,clr));
-  mmBox=h('div',{id:'mm',class:'mm',hidden:true,role:'dialog','aria-label':'數學式編輯器'},hd,ed,h('div',{class:'mm-quick',role:'tablist','aria-label':'快速取用'}),h('div',{class:'mm-c'},h('span',{class:'mm-find'},search),mode),h('div',{class:'mm-tabs',role:'tablist'}),h('div',{class:'mm-grid'}),
-    h('div',{class:'mm-f',title:'視覺輸入時，打 x^2、1/3、sqrt 也會自動排好。'+KEY_ALT+'+M 開啟；'+(IS_MAC?'⌘':'Ctrl')+'+Enter 插入並關閉；'+KEY_ALT+'+Enter 連續插入；Esc 關閉。'},'點'+MEC.fieldWord+' → 選符號或輸入 → 插入　·　右鍵：我的面板、快速鍵'),
-    h('div',{class:'mm-copy'},h('span',{class:'mm-upd',id:'mmUpd',hidden:true}),h('button',{type:'button',class:'copybtn',id:'mmCopyBtn',onclick:()=>{if(MEC.onFooterClick)MEC.onFooterClick();}},MEC.footerText)));
-  hd.addEventListener('pointerdown',e=>{
-    if(e.target.closest('button'))return;
-    const r=mmBox.getBoundingClientRect(),dx=e.clientX-r.left,dy=e.clientY-r.top;
-    mmBox.style.right='auto';mmBox.style.bottom='auto';
-    const mv=ev=>{mmBox.style.left=Math.max(0,Math.min(innerWidth-120,ev.clientX-dx))+'px';mmBox.style.top=Math.max(0,Math.min(innerHeight-60,ev.clientY-dy))+'px';};
-    const up=()=>{window.removeEventListener('pointermove',mv);window.removeEventListener('pointerup',up);};
-    window.addEventListener('pointermove',mv);window.addEventListener('pointerup',up);
-  });
+  const visWrap=h('div',{id:'mmVisWrap',hidden:true},h('div',{id:'mmUp',class:'mm-bk',hidden:true}),h('div',{id:'mmDn',class:'mm-bk',hidden:true}),h('div',{id:'mmLogTip',hidden:true,role:'status','aria-live':'polite'}),h('button',{type:'button',id:'mmMore',hidden:true,title:'在這一組式子下面，再加一組聯立方程式或其他式子',onmousedown:e=>e.preventDefault(),onclick:mmBkAdd},'＋ 在下面加式子'),h('div',{id:'mmAlLn',hidden:true}),h('div',{id:'mmTgs',hidden:true}));
+  const tool=h('div',{class:'mm-tool'},modes,
+    h('div',{class:'mm-vc'},ctl('＋列','addRowAfter','在目前這一列下面加一列'),ctl('＋欄','addColumnAfter','在目前這一欄右邊加一欄'),ctl('−列','removeRow','刪除目前這一列'),ctl('−欄','removeColumn','刪除目前這一欄')),
+    h('div',{class:'mm-zoom'},hb({title:'式子縮小（不影響插入的公式）','aria-label':'式子縮小',onclick:()=>mmZoomBy(-1)},'－'),h('small',{}),hb({title:'式子放大（不影響插入的公式）','aria-label':'式子放大',onclick:()=>mmZoomBy(1)},'＋')));
+  const set=h('div',{class:'mm-set',hidden:true,onmousedown:e=>e.preventDefault()},vkBox,supBox,h('label',{},themeChk,'深色外觀'),h('p',{},'空白鍵：加空白／跳出上下標'),hb({onclick:()=>{setShow(false);mmHome();}},'回到自動位置與大小'));
+  const setShow=on=>{set.hidden=!on;setBtn.setAttribute('aria-expanded',String(on));};
+  document.addEventListener('pointerdown',e=>{if(!set.hidden&&!set.contains(e.target)&&!setBtn.contains(e.target))setShow(false);if(!grid.contains(e.target)&&!more.contains(e.target)&&!(e.target.closest&&e.target.closest('.mm-menu')))mmPalOpen(false);},true);
+  const grid=h('div',{class:'mm-grid'}),more=hb({class:'mm-more',title:'展開這一類的全部符號','aria-label':'展開全部符號','aria-expanded':'false',onclick:()=>mmPalOpen(!grid.parentElement.classList.contains('open'))},'▾');
+  const status=h('span',{class:'mm-f'},'點'+MEC.fieldWord+' → 選符號或輸入 → 插入　·　右鍵：我的面板、快速鍵');
+
+  const tip=h('span',{class:'mm-f',hidden:true,'aria-hidden':'true'});
+  grid.addEventListener('mouseover',e=>{const b=e.target.closest('[data-k]'),it=b&&MM_ALL.find(x=>x.k===b.dataset.k);tip.textContent=it?it.n+(mmKeys[it.k]?'　'+mkLabel(mmKeys[it.k]):''):'';tip.hidden=!it;status.hidden=!!it;});
+
+  let fitT=0;new MutationObserver(()=>{cancelAnimationFrame(fitT);fitT=requestAnimationFrame(mmPalFit);}).observe(grid,{childList:true,subtree:true});
+  const untip=()=>{tip.hidden=true;status.hidden=false;};grid.addEventListener('mouseleave',untip);grid.addEventListener('click',untip);
+  mmBox=h('div',{id:'mm',class:'mm',hidden:true,role:'dialog','aria-label':'數學式編輯器',onpointerdown:mmDrag},hd,
+    h('div',{class:'mm-nav'},h('div',{class:'mm-c'},h('div',{class:'mm-quick',role:'tablist','aria-label':'快速取用'}),h('span',{class:'mm-find'},search)),h('div',{class:'mm-tabs',role:'tablist','aria-label':'符號分類'})),
+    h('div',{class:'mm-pal'},grid,more),tool,
+    h('div',{class:'mm-al',id:'mmAl',role:'group','aria-label':'每一行怎麼對齊',hidden:true},h('span',{},'對齊'),...[['eq','等號','每一行的＝、<、≤ 對在一起'],['left','開頭','每一行從同一個位置開始'],['center','置中','每一行都放在中間'],['right','靠右','每一行的結尾對在一起'],['pick','指定位置','點式子裡的一個符號，每一行都對齊它']].map(([k,n,tip])=>h('button',{type:'button','data-al':k,title:tip,onmousedown:e=>e.preventDefault(),onclick:()=>mmAlSet(k)},n))),
+    h('div',{class:'mm-al',id:'mmTg',role:'group','aria-label':'每一行後面標式號',hidden:true},h('span',{},'式號'),...[['','不標','不標式號'],['c','①②③','每一行後面標 ……①、……②'],['p','(1)(2)(3)','每一行後面標 ……(1)、……(2)']].map(([k,n,tip])=>h('button',{type:'button','data-tg':k,title:tip,onmousedown:e=>e.preventDefault(),onclick:()=>mmTagSet(k)},n)),
+      h('label',{hidden:true},'從',h('input',{type:'number',min:1,max:20,'aria-label':'式號從幾號開始',oninput:e=>{const v=Math.round(+e.target.value);if(mmTag&&v>=1&&v<=20){mmTag.s=v;mmPrev();}},onblur:e=>{if(mmTag)e.target.value=mmTag.s;}}),'開始')),
+    h('div',{class:'mm-ed'},visWrap,draft,pv,er),...(MM_CALC_ON?[calcRow]:[]),h('div',{id:'mmLx',class:'mm-lx',hidden:true}),
+    h('div',{class:'mm-act'},mode,clr,ins2,ins),
+    h('div',{class:'mm-foot'},status,tip,h('div',{class:'mm-copy'},h('span',{class:'mm-upd',id:'mmUpd',hidden:true}),h('button',{type:'button',class:'copybtn',id:'mmCopyBtn',onclick:()=>{if(MEC.onFooterClick)MEC.onFooterClick();}},MEC.footerText))),
+    set,...['n','e','w','s','se','sw'].map(d=>h('div',{class:'mm-rs '+d,'data-rs':d})));
   const launch=h('button',{type:'button',id:'mmLaunch',class:'btn primary mm-launch',onmousedown:e=>e.preventDefault(),onclick:()=>openMM()},'∑ 數學式編輯器',h('span',{class:'mm-key'},'（'+KEY_ALT+'+M）'));
   gkBind(launch,'open',(t,el)=>{el.title='快速鍵 '+t;const k=el.querySelector('.mm-key');if(k)k.textContent='（'+t+'）';});
   gkBind(mmBox.querySelector('.mm-f'),'open',(t,el)=>{el.title='視覺輸入時，打 x^2、1/3、sqrt 也會自動排好。'+t+' 開啟；'+(IS_MAC?'⌘':'Ctrl')+'+Enter 插入並關閉；'+KEY_ALT+'+Enter 連續插入；Esc 關閉。';});
@@ -1261,7 +2054,7 @@ button.mm-b:hover::before,button.mm-b:focus-visible::before{border-color:#22D3EE
   let th='';try{th=localStorage.getItem(MEC.store+'theme')||'';}catch(e){}
   const ownTheme=()=>{try{return localStorage.getItem(MEC.store+'theme')||th;}catch(e){return th;}};
   const syncTheme=()=>{const v=ownTheme();setTheme(v?v==='dark':document.documentElement.classList.contains('dark'),false);};
-  window.addEventListener('apptheme',syncTheme);syncTheme();
+  window.addEventListener('apptheme',syncTheme);syncTheme();mmZoomApply();
   mmCat=mmPanelItems(0).length?'p1':mmRecent.length?'recent':'c0';
   setTimeout(mmCheckUpdate,3000);
 }

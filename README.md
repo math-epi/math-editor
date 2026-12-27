@@ -14,6 +14,21 @@ mathedu.tw @math.epi 提供。可嵌進任何網頁的數學式輸入元件：�
 ## 最快的用法
 看 [`demo.html`](demo.html)：設好 MathJax、載入 `math-editor.js`、輸入欄加 `class="mm-target"`，點欄位按 Alt+M 就會開。
 
+## 網頁的 MathJax 要定義的巨集
+編輯器會輸出兩個自訂指令，顯示公式的網頁要在 `tex.macros` 定義，否則會顯示錯誤：
+- `\vv{AB}`：向量（半箭頭）
+- `\npar`：不平行，斜的 // 加一撇反斜線（v1.5.0 起）
+
+MathJax 4＋STIX2 字型（和 `demo.html` 相同）：
+```js
+vv:['\\overset{\\mmlToken{mo}[stretchy="true"]{⇀}}{#1}',1],
+npar:'\\mathrel{\\mkern.5mu/\\mkern-7.68mu\\raise.052em{\\mmlToken{mi}[mathvariant="normal" mathsize="80%"]{⟍}}\\mkern-7.68mu/\\mkern.5mu}'
+```
+MathJax 3 預設字型的 `\npar`：
+```js
+npar:'\\mathrel{\\mkern.5mu/\\mkern-7.9mu\\raise.05em{\\mmlToken{mi}[mathvariant="-tex-variant" mathsize="80%"]{\u2572}}\\mkern-7.9mu/\\mkern.5mu}'
+```
+
 ## 載入方式
 - 用網址載入（建議，主版號內自動更新）：
   `https://cdn.jsdelivr.net/gh/math-epi/math-editor@1/math-editor.js`
@@ -62,6 +77,12 @@ mathedu.tw @math.epi 提供。可嵌進任何網頁的數學式輸入元件：�
 | `preload()` | 提早載入視覺輸入（MathLive） |
 | `hotkeyLabel(id)`／`bindHotkey(元素, id, fn)` | 取得快速鍵顯示文字；登記會顯示快速鍵的元素（鍵改了會再呼叫 `fn(文字, 元素)`） |
 | `mountHotkeys(容器)` | 在容器裡畫出「快速鍵」設定列；回傳 `{cancel, redraw}` |
+
+## 面板開在哪裡
+- 打開時會避開正在輸入的欄位：旁邊放得下就放旁邊；放不下就把頁面往上推，接在欄位下面。整頁不夠捲時會暫時加大 `body` 的 `padding-bottom`，關閉後還原。
+- 使用者拖過、拉過的位置與大小會記在瀏覽器裡，會蓋住欄位時才重新找位置。
+- 網頁底部有固定列時，把高度寫進 `:root` 的 CSS 變數 `--stagebar`（例如 `48px`），面板會讓開；置頂的固定列會自動偵測。
+- 欄位在自己有捲軸的視窗裡時，請在最下面留一些可以捲的空白，靠底的欄位才推得上來。
 
 ## 更新與版本
 - `version.json` 記錄最新版號；發新版時同步更新它並打 git tag（如 `v1.0.1`）。
