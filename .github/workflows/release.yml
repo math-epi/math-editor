@@ -1,0 +1,73 @@
+# © math.epi
+# 主分支的 version.json 換了版號，就自動發布新版：建立標籤和 Release、清 jsDelivr 快取、檢查 math-editor@1 是不是新版。
+# 合併到主分支就等於上正式網頁，所以合併前要先有小恆同意。
+# 已經有同一版的 Release 時不會重建，只清快取和檢查；要重跑就到 Actions 按 Run workflow。
+name: 發布新版
+
+on:
+  push:
+    branches: [main]
+    paths: [version.json, .github/workflows/release.yml]
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 檢查版號
+        run: |
+          set -euo pipefail
+          version=$(jq -r .version version.json)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::version.json 的版號格式不對：$version"; exit 1; }
+          inside=$(grep -m1 -oP 'math-editor v\K[0-9.]+' math-editor.js)
+          [ "$inside" = "$version" ] || { echo "::error::math-editor.js 是 v$inside，version.json 是 $version，兩個要一樣"; exit 1; }
+          echo "TAG=v$version" >> "$GITHUB_ENV"
+          echo "MAJOR=${version%%.*}" >> "$GITHUB_ENV"
+
+      - name: 建立標籤和 Release
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "$TAG 已經發布過，不重建。"
+          else
+            jq -r '.note, "", .how' version.json > "$RUNNER_TEMP/notes.md"
+            gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
+          fi
+          git fetch --quiet --depth 1 origin "refs/tags/$TAG:refs/tags/$TAG"
+          git show "$TAG:math-editor.js" > "$RUNNER_TEMP/want.js"
+          cmp "$RUNNER_TEMP/want.js" math-editor.js || { echo "::error::$TAG 已經發布過，但內容和主分支不同。改了程式就要換新版號。"; exit 1; }
+
+      - name: 清快取並檢查正式網址
+        run: |
+          set -euo pipefail
+          file="gh/$GITHUB_REPOSITORY@$MAJOR/math-editor.js"
+          for i in $(seq 1 6); do
+            echo "第 $i 次清快取"
+            curl -sS --max-time 60 "https://purge.jsdelivr.net/$file" || true
+            curl -sS --max-time 60 -o /dev/null "https://purge.jsdelivr.net/gh/$GITHUB_REPOSITORY@$MAJOR/version.json" || true
+            echo
+            for j in 1 2 3 4; do
+              sleep 30
+              curl -fsS --max-time 60 "https://cdn.jsdelivr.net/$file" -o "$RUNNER_TEMP/got.js" || continue
+              echo "正式網址現在是 v$(grep -m1 -oP 'math-editor v\K[0-9.]+' "$RUNNER_TEMP/got.js" || echo '?')"
+              if cmp -s "$RUNNER_TEMP/got.js" "$RUNNER_TEMP/want.js"; then
+                echo "math-editor@$MAJOR 已經是 $TAG，內容和 Release 完全相同。" | tee -a "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
+            done
+          done
+          echo "::error::$TAG 已經發布，但 math-editor@$MAJOR 還是舊版。過一陣子到 Actions 再按一次 Run workflow。"
+          exit 1
