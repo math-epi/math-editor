@@ -1,4 +1,4 @@
-/*! 數學式編輯器 math-editor v1.6.1
+/*! 數學式編輯器 math-editor v1.7.0
  * mathedu.tw @math.epi 提供　© 2026 math.epi　版權所有
  * 使用規則：可內嵌到任何網頁程式使用，但必須標示來源「mathedu.tw @math.epi 提供」（編輯器頁尾會固定顯示，請勿移除）；
  * 不得營利或商業使用，不得複製後當作自己的作品。程式碼裡標有「© math.epi」的註解請保留。
@@ -27,7 +27,7 @@ function h(tag,attrs,...kids){
 
 // © math.epi
 
-const MM_VER='1.6.1';
+const MM_VER='1.7.0';
 const MEC=Object.assign({
   fieldClass:'mm-target',
   store:'exam-mm-',
@@ -43,6 +43,7 @@ const MEC=Object.assign({
   computeEngineUrl:window.__CE_URL||'https://cdn.jsdelivr.net/npm/@cortex-js/compute-engine@0.210.1/dist/esm-min/compute-engine.js',
   versionUrl:'https://cdn.jsdelivr.net/gh/math-epi/math-editor@main/version.json',
   onUpdate:null,
+  manualUrl:'https://math-epi.github.io/math-editor/manual.html',
   calc:false,
   footerText:'mathedu.tw @math.epi 提供',
   onFooterClick:null,
@@ -521,7 +522,7 @@ function mmMsg(t,bad){
 function mmDraftEl(){return mmBox&&mmBox.querySelector('#mmDraft');}
 
 function mlToField(s){
-  return s.replace(/\\vv\{/g,'\\overrightharpoon{').replace(/\\(begin|end)\{align\*?\}/g,'\\$1{aligned}').replace(/\\,\\middle\|\\,/g,'\\mid ');
+  return s.replace(/\\doubleprime(?![A-Za-z])/g,'\\prime\\prime').replace(/\\vv\{/g,'\\overrightharpoon{').replace(/\\(begin|end)\{align\*?\}/g,'\\$1{aligned}').replace(/\\,\\middle\|\\,/g,'\\mid ');
 }
 
 const MM_SC_OFF=['dx','dy','dt','ee','ii','jj','xx','vv','vvv','nn','nnn','uu','uuu','oo','in','xin','del','deg','of','ch','sh','th','tg','ctg','cth','cotg','lb','lt','gt','or','and','not','sub','sup','sube','supe','prop','mm','cm','km','kg','ft','mi','inch','TT'];
@@ -534,7 +535,34 @@ function mlStd(s){
 }
 
 // © math.epi
-function mlClean(s){return mmRowGap(mlClean0(s));}
+function mlClean(s){return mmRowGap(mmSupOut(mlClean0(s)));}
+
+// © math.epi
+function mmSupOut(s){
+  if(!s.includes('^'))return s;
+  s=s.replace(/\\doubleprime(?![A-Za-z])/g,'\\prime\\prime');
+  const end=i=>{
+    if(s[i]!=='{'){const m=/^(?:\\[A-Za-z]+|\\[\s\S]|[\s\S])/.exec(s.slice(i));return i+(m?m[0].length:0);}
+    for(let d=0,k=i;k<s.length;k++){if(s[k]==='\\')k++;else if(s[k]==='{')d++;else if(s[k]==='}'&&!--d)return k+1;}
+    return -1;
+  };
+  let out='';
+  for(let i=0;i<s.length;){
+    if(s[i]==='\\'){out+=s.slice(i,i+2);i+=2;continue;}
+    if(s[i]!=='^'){out+=s[i++];continue;}
+    const from=i,parts=[];
+    while(s[i]==='^'){
+      let a=i+1;while(s[a]===' ')a++;
+      const e=end(a);if(e<=a)return out+s.slice(from);
+      parts.push(mmSupOut(s[a]==='{'?s.slice(a+1,e-1):s.slice(a,e)));i=e;
+      for(let k=i;s[k]===' ';)if(s[++k]==='^')i=k;
+    }
+    const all=parts.filter(x=>x.trim()).join(' ');
+    if(/^\s*\\prime(?:\s*\\prime)*\s*$/.test(all))out+="'".repeat(all.match(/\\prime/g).length);
+    else out+=parts.length>1?'^{'+all+'}':s[from+1]==='{'?'^{'+parts[0]+'}':s.slice(from,i);
+  }
+  return out;
+}
 
 function mmRowGap(s){
   s=s.replace(/(\\\\\[-?[\d.]+) (?=[a-z]{2}\])/g,'$1');
@@ -694,6 +722,60 @@ function mmSpaceAdds(mf,e){
   return false;
 }
 
+// © math.epi
+const mmIsPrime=a=>!!a&&/^\\(?:double)?prime$/.test(a.command||'');
+
+const mmSupOf=a=>a&&a.type!=='first'&&a.superscript?a.superscript.filter(x=>x.type!=='first'):[];
+
+function mmPrimeSup(mf){
+  try{
+    if(!mf.selectionIsCollapsed)return false;
+    const m=mf._mathfield.model,a=m.at(mf.position),n=a.rightSibling;
+    const w=mmSupOf(a).length?mmSupOf(a):n&&n.type==='subsup'?mmSupOf(n):[];
+    if(!mmIsPrime(w[0]))return false;
+    mf.position=m.offsetOf(w[w.length-1]);return true;
+  }catch(e){return false;}
+}
+
+function mmPrimeKey(mf,e){
+  if(e.isComposing||e.keyCode===229||e.ctrlKey||e.metaKey||e.altKey||mf.mode!=='math'||!mf.selectionIsCollapsed)return false;
+  if(e.key==='^')return mmPrimeSup(mf);
+  if((e.key==='ArrowRight'||e.key==='ArrowLeft')&&!e.shiftKey)try{
+
+    const m=mf._mathfield.model,right=e.key==='ArrowRight',a=m.at(mf.position+(right?1:-1)),g=a&&a.parentBranch==='superscript'&&a.parent,w=mmSupOf(g);
+    if(!w.length||!w.every(mmIsPrime))return false;
+    mf.position=right?m.offsetOf(g):m.offsetOf(g.superscript[0])-1;return true;
+  }catch(err){return false;}
+  if(e.key!=="'"&&e.key!=='Backspace')return false;
+  try{
+    const m=mf._mathfield.model,ins=t=>mf.insert(t,{format:'latex',selectionMode:'after'});let a=m.at(mf.position);
+    if(e.key==="'"){
+      mf._mathfield.flushInlineShortcutBuffer();
+
+      if(a.parentBranch==='superscript'&&(a.type==='first'||mmIsPrime(a))){ins('\\prime');return true;}
+      const n=a.rightSibling;if(!mmSupOf(a).length&&n&&n.type==='subsup')a=n;
+      const w=mmSupOf(a);
+      if(w.length)mf.position=m.offsetOf(w[w.length-1]);
+      else{mf.position=m.offsetOf(a);mf.executeCommand('moveToSuperscript');if(m.at(mf.position).parentBranch!=='superscript')return true;}
+      ins('\\prime');
+      mf.position=m.offsetOf(m.at(mf.position).parent);return true;
+    }
+
+    const w=mmSupOf(a),p=w[w.length-1];if(!mmIsPrime(p))return false;
+    const at=m.offsetOf(p);
+    if(p.command==='\\doubleprime'||w.length>1){
+      mf.selection={ranges:[[at-1,at]]};
+      if(p.command==='\\doubleprime')ins('\\prime');else mf.executeCommand('deleteBackward');
+      mf.position=m.offsetOf(m.at(mf.position).parent);return true;
+    }
+    if(a.type!=='subsup')return false;
+    const b=a.subscript,sub=b&&b.length>1?mf.getValue({ranges:[[m.offsetOf(b[0]),m.offsetOf(b[b.length-1])]]},'latex'):'';
+    mf.selection={ranges:[[m.offsetOf(a.leftSibling),m.offsetOf(a)]]};
+    if(sub)ins('_{'+sub+'}');else mf.executeCommand('deleteBackward');
+    return true;
+  }catch(err){return false;}
+}
+
 let mmLogG=false;
 let mmLogT=0;
 
@@ -839,6 +921,7 @@ function mmBuildML(){
   mf.addEventListener('input',()=>{mmPrev();mmLogTip();});mf.addEventListener('selection-change',()=>{mmMatrix();mmLogTip();});
   mf.addEventListener('keydown',e=>{
     if(mmLogKey(mf,e)){e.preventDefault();e.stopPropagation();mmPrev();mmLogTip();return;}
+    if(mmPrimeKey(mf,e)){e.preventDefault();e.stopPropagation();mmSlash=null;mmPrev();return;}
     if(mmSlashPar(mf,e)){e.preventDefault();e.stopPropagation();mmPrev();mmMsg('已加到公式：平行（斜線）。');return;}
 
     if(e.key==='Enter'&&(e.isComposing||e.keyCode===229||(mf.mode==='latex'&&!e.ctrlKey&&!e.metaKey&&!e.altKey)))return;
@@ -876,7 +959,7 @@ function mmBuildML(){
   try{mf.smartSuperscript=mmSupAuto();}catch(e){}
   try{mf.menuItems=[];}catch(e){}
 
-  try{mf.inlineShortcuts=Object.fromEntries(Object.entries(mf.inlineShortcuts).filter(([k])=>!/^!?[A-Z]{2,}$/.test(k)&&!MM_SC_OFF.includes(k)));mf.inlineShortcuts={...mf.inlineShortcuts,log:'\\log'};}catch(e){}
+  try{mf.inlineShortcuts=Object.fromEntries(Object.entries(mf.inlineShortcuts).filter(([k])=>!/^!?[A-Z]{2,}$/.test(k)&&!MM_SC_OFF.includes(k)));mf.inlineShortcuts={...mf.inlineShortcuts,log:'\\log',"''":"^{\\prime\\prime}"};}catch(e){}
 }
 
 // © math.epi
@@ -1318,6 +1401,7 @@ function mmHasBase(){
 }
 
 function mmScriptAdd(up){
+  if(up&&mmPrimeSup(mlEl))return;
   mlEl.executeCommand(up?'moveToSuperscript':'moveToSubscript');
   let bare=false;try{bare=mlEl._mathfield.model.at(mlEl.position).type==='first';}catch(e){}
   if(bare)mlEl.insert('#?',{format:'latex',selectionMode:'placeholder'});
@@ -1842,7 +1926,7 @@ function mmHome(){mmPosSave(null);mmPlace();mmFocus();}
 // © math.epi
 function mmDrag(e){
   const rs=e.target.dataset&&e.target.dataset.rs;
-  if(e.button||(!rs&&(!e.target.closest('.mm-h')||e.target.closest('button'))))return;
+  if(e.button||(!rs&&(!e.target.closest('.mm-h')||e.target.closest('button,a'))))return;
   e.preventDefault();mmMenuClose();
   const r=mmBox.getBoundingClientRect(),x0=e.clientX,y0=e.clientY;let q=null;
   const mv=ev=>{
@@ -1913,6 +1997,7 @@ position:fixed;right:12px;bottom:calc(var(--stagebar,0px) + 8px);z-index:40;widt
 
 .mm-h{display:flex;align-items:center;gap:2px;height:36px;padding:0 6px 0 12px;background:var(--soft);cursor:move;user-select:none;touch-action:none}
 .mm-h b{flex:1;min-width:0;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mm .mm-h .mm-close{font-size:19px}
+.mm-h a{flex:none;padding:0 7px;border-radius:6px;font-size:13px;line-height:28px;white-space:nowrap;color:inherit;text-decoration:none}.mm-h a:hover{background:var(--hov)}.mm-h a:focus-visible{outline:2px solid var(--accent);outline-offset:-1px}
 
 .mm-nav{display:flex;flex-direction:column;background:var(--soft);border-bottom:1px solid var(--accent)}
 .mm-c{display:flex;align-items:center;gap:4px;padding:2px 8px 4px}.mm-quick{display:flex;gap:2px}.mm-quick i{font-style:normal;color:var(--star)}.mm-quick button[aria-selected="true"] i{color:inherit}
@@ -1965,7 +2050,7 @@ position:fixed;right:12px;bottom:calc(var(--stagebar,0px) + 8px);z-index:40;widt
 .mm.is-wide .mm-act select{width:150px;margin-right:auto}.mm.is-wide .mm-act .mm-go{flex:none;padding:0 22px}.mm.is-wide .mm-act .mm-key{display:inline}
 .mm.is-short .mm-pal{height:46px}.mm.is-short .mm-pal:not(.open) .mm-grid{height:45px}.mm.is-short .mm-more{top:9px}
 .mm-launch{position:fixed;right:16px;bottom:calc(var(--stagebar,0px) + 16px);z-index:39;box-shadow:0 4px 14px rgba(0,0,0,.2)}
-@media (max-width:400px){.mm-vc,.mm-tool{gap:0}.mm-tool button{padding:0 4px}.mm .mm-cats button{font-size:11px}}
+@media (max-width:400px){.mm-h{gap:0;padding:0 2px 0 8px}.mm .mm-h button,.mm-h a{padding:0 5px}.mm-vc,.mm-tool{gap:0}.mm-tool button{padding:0 4px}.mm .mm-cats button{font-size:11px}}
 .mm-menu{position:fixed;z-index:100001;min-width:196px;padding:4px;border-radius:9px;border:1px solid #175CA8;background:#fff;color:#17263C;box-shadow:0 10px 28px rgba(12,32,60,.3);font-size:12.5px}
 .mm-menu .mm-menu-h{padding:3px 10px 5px;margin-bottom:3px;font-size:11px;color:#50647F;border-bottom:1px solid #C4D8EC;max-width:240px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .mm-menu button{display:flex;align-items:center;gap:8px;width:100%;font:inherit;text-align:left;color:inherit;background:none;border:0;border-radius:6px;padding:5px 10px;cursor:pointer;white-space:nowrap}
@@ -1996,7 +2081,9 @@ position:fixed;right:12px;bottom:calc(var(--stagebar,0px) + 8px);z-index:40;widt
   themeChk.addEventListener('change',()=>setTheme(themeChk.checked,true));
   const hb=(attrs,...kids)=>h('button',{type:'button',onmousedown:e=>e.preventDefault(),...attrs},...kids);
   const setBtn=hb({id:'mmSetBtn',title:'數學鍵盤、數字次方自動跳出、深色外觀','aria-expanded':'false',onclick:()=>setShow(set.hidden)},'設定');
-  const hd=h('div',{class:'mm-h',title:'按住這一列可以拖曳移動；按兩下回到自動位置',ondblclick:e=>{if(!e.target.closest('button'))mmHome();}},h('b',{},'Σ 數學式編輯器'),
+  const hd=h('div',{class:'mm-h',title:'按住這一列可以拖曳移動；按兩下回到自動位置',ondblclick:e=>{if(!e.target.closest('button,a'))mmHome();}},h('b',{},'Σ 數學式編輯器'),
+
+    MEC.manualUrl?h('a',{id:'mmHelp',href:MEC.manualUrl,target:'_blank',rel:'noopener',draggable:'false',title:'在新分頁打開使用手冊（式子會留著）'},'使用教學'):null,
     hb({id:'mmKeysBtn',title:'替常用符號設定快速鍵',onclick:()=>openKeyDlg()},'快速鍵'),setBtn,
     hb({id:'mmBig',title:'放大成寬視窗（式子會留著）',onclick:()=>{mmSetBig(!mmBig);mmPlace();mmFocus();}},'放大'),close);
   const search=h('input',{type:'text',id:'mmSearch',placeholder:'搜尋：分數、根號、alpha','aria-label':'搜尋符號'});
