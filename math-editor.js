@@ -45,6 +45,7 @@ const MEC=Object.assign({
   onUpdate:null,
   manualUrl:'https://math-epi.github.io/math-editor/manual.html',
   calc:false,
+  fracRaise:.3,
   footerText:'mathedu.tw @math.epi 提供',
   onFooterClick:null,
   typeset:el=>{try{if(window.MathJax&&MathJax.typesetPromise)MathJax.typesetPromise([el]);}catch(e){}},
@@ -522,7 +523,7 @@ function mmMsg(t,bad){
 function mmDraftEl(){return mmBox&&mmBox.querySelector('#mmDraft');}
 
 function mlToField(s){
-  return s.replace(/\\doubleprime(?![A-Za-z])/g,'\\prime\\prime').replace(/\\vv\{/g,'\\overrightharpoon{').replace(/\\(begin|end)\{align\*?\}/g,'\\$1{aligned}').replace(/\\,\\middle\|\\,/g,'\\mid ');
+  return s.replace(MM_STRUT,'').replace(/\\doubleprime(?![A-Za-z])/g,'\\prime\\prime').replace(/\\vv\{/g,'\\overrightharpoon{').replace(/\\(begin|end)\{align\*?\}/g,'\\$1{aligned}').replace(/\\,\\middle\|\\,/g,'\\mid ');
 }
 
 const MM_SC_OFF=['dx','dy','dt','ee','ii','jj','xx','vv','vvv','nn','nnn','uu','uuu','oo','in','xin','del','deg','of','ch','sh','th','tg','ctg','cth','cotg','lb','lt','gt','or','and','not','sub','sup','sube','supe','prop','mm','cm','km','kg','ft','mi','inch','TT'];
@@ -535,7 +536,7 @@ function mlStd(s){
 }
 
 // © math.epi
-function mlClean(s){return mmRowGap(mmSupOut(mlClean0(s)));}
+function mlClean(s){return mmRowGap(mmFracUp(mmSupOut(mlClean0(s))));}
 
 // © math.epi
 function mmSupOut(s){
@@ -584,7 +585,7 @@ function mlClean0(s){
     .replace(/\\left\|((?:[^{}\\|]|\\(?:vv|overrightarrow)\{[^{}]*\})*\\(?:vv|overrightarrow)\{[^{}]*\}(?:[^{}\\|]|\\(?:vv|overrightarrow)\{[^{}]*\})*)\\right\|/g,'\\bigl|$1\\bigr|')
     .replace(/\\npar(?![A-Za-z])\s*/g,'\\npar ')
     .replace(/\\log\s*_\{\s*\}\s*/g,'\\log ')
-    .replace(/\\(d?frac)\s*(\d)\s*(\d)/g,'\\$1{$2}{$3}')
+    .replace(/\\([dt]?frac)\s*(\d)\s*(\d)/g,'\\$1{$2}{$3}')
     .replace(/\\sqrt\s*(\d)(?![\d{])/g,'\\sqrt{$1}')
     .replace(/\\(overrightarrow|overline|overleftrightarrow|widehat)\s+([A-Za-z0-9])/g,'\\$1{$2}')
     .replace(/\\\\\s*(?=\\end\{)/g,'')
@@ -623,29 +624,71 @@ function mmBkOut(cur){
   return '\\begin{aligned}'+a.map(x=>' & '+x.trim().replace(/^[-+]/,'{$&}')).join(MM_BK_GAP)+'\\end{aligned}';
 }
 
+const MM_STRUT=/\\rule\[-[\d.]+em\]\{0pt\}\{0pt\}/g;
+
+const mmRaise=()=>Math.max(0,+MEC.fracRaise||0);
+
 // © math.epi
 function mmFracFix(){
-  let hit=false;
+  let hit=false,draw=false;
   try{
     for(const a of mlEl._mathfield.model.atoms){
-      if(a.type!=='genfrac'||a.command!=='\\dfrac')continue;
-      let t=a;while(t&&!/^su(?:per|b)script$/.test(t.parentBranch))t=t.parent;
-      if(!t)continue;
-      a.command='\\frac';a.mathstyleName=undefined;a.isDirty=true;hit=true;
+      if(a.type!=='genfrac'||!/^\\[dt]?frac$/.test(a.command))continue;
+      let n=0,up=null,top=true;
+      for(let t=a;t;t=t.parent){
+        if(/^su(?:per|b)script$/.test(t.parentBranch)){if(!n++)up=t.parentBranch==='superscript'&&top&&t.parent.type==='subsup'?t:null;}
+        else if(!n&&t.parent&&t.parent.type!=='leftright')top=false;
+      }
+      const to=n>1?'\\frac':'\\tfrac';
+      if(n&&a.command!==to&&!(n>1&&a.command==='\\tfrac')){
+        a.command=to;a.mathstyleName=n>1?undefined:'textstyle';a.isDirty=true;hit=true;
+      }
+      const k=up&&n===1?mmRaise():0;
+      if((a.mmUp||0)!==k){
+        a.mmUp=k;draw=true;
+        if(k)a.render=function(c){const x=Object.getPrototypeOf(this).render.call(this,c);if(x)x.depth=x.depth/(x.scale||1)+this.mmUp;return x;};else delete a.render;
+      }
     }
-    if(hit)mlEl.selection=mlEl.selection;
+    if(hit||draw)mlEl.selection=mlEl.selection;
   }catch(e){}
   return hit;
 }
 
 function mmInScript(s){
-  const st=[];let on=false,up=false;
+  const st=[];let on=0,up=false;
   for(const t of s.match(/\\[A-Za-z]+|\\[\s\S]|\S/g)||[]){
-    if(t==='{'){st.push(on);on=on||up;}
-    else if(t==='}')on=!!st.pop();
+    if(t==='{'){st.push(on);on+=up?1:0;}
+    else if(t==='}')on=st.pop()||0;
     up=t==='^'||t==='_';
   }
-  return on||up;
+  return on+(up?1:0);
+}
+
+function mmFracUp(s){
+  const h=mmRaise();if(!h||!s.includes('\\tfrac'))return s;
+  const end=i=>{
+    for(let d=0,k=i;k<s.length;k++){if(s[k]==='\\')k++;else if(s[k]==='{')d++;else if(s[k]==='}'&&!--d)return k+1;}
+    return -1;
+  };
+  const arg=i=>{while(s[i]===' ')i++;return s[i]==='{'?end(i):-1;};
+  let out='';
+  for(let i=0;i<s.length;){
+    if(s[i]==='\\'){out+=s.slice(i,i+2);i+=2;continue;}
+    if(s[i]!=='^'||s[i+1]!=='{'){out+=s[i++];continue;}
+    const e=end(i+1);if(e<0)return out+s.slice(i);
+    if(/\\(?:sum|prod|coprod|i{0,3}int|oint|lim|max|min|limits|big(?:cup|cap|sqcup|vee|wedge))\s*(?:_(?:\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}|\\[A-Za-z]+|[^\s\\{]))?\s*$/.test(out)){out+=s.slice(i,e);i=e;continue;}
+    for(let k=i;k<e;){
+      if(s.startsWith('\\tfrac',k)&&!/[A-Za-z]/.test(s[k+6])){
+        const a=arg(k+6),b=a>0?arg(a):-1;
+        if(b>0){out+=s.slice(k,b-1)+'\\rule[-'+String(h).replace(/^0/,'')+'em]{0pt}{0pt}}';k=b;continue;}
+      }
+      if(s[k]==='{'&&k>i+1){const x=end(k);out+=s.slice(k,x);k=x;continue;}
+      if(s[k]==='\\'){out+=s.slice(k,k+2);k+=2;continue;}
+      out+=s[k++];
+    }
+    i=e;
+  }
+  return out;
 }
 
 function mmBkIn(s){
@@ -1518,7 +1561,7 @@ function mmInsert(it,disp){
   let pre='',post='';
   if(it.env){pre=(at>0&&v[at-1]!=='\n')?'\n':'';post='\n';}
   else if(!hasMark&&/[A-Za-z]$/.test(it.t))post=' ';
-  let body=mmInScript(v.slice(0,at))?it.t.replace(/\\dfrac/g,'\\frac'):it.t;const k=body.indexOf('§');let caret;
+  const lv=mmInScript(v.slice(0,at));let body=lv?it.t.replace(/\\dfrac/g,lv>1?'\\frac':'\\tfrac'):it.t;const k=body.indexOf('§');let caret;
   if(k>=0){body=body.replace('§',sel);caret=pre.length+k+sel.length;}else caret=pre.length+body.length+post.length;
   d.focus();d.setRangeText(pre+body+post,at,e,'end');
   const pos=at+caret;d.setSelectionRange(pos,pos);
