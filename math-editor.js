@@ -1,4 +1,4 @@
-/*! 數學式編輯器 math-editor v1.7.1
+/*! 數學式編輯器 math-editor v1.7.2
  * mathedu.tw @math.epi 提供　© 2026 math.epi　版權所有
  * 使用規則：可內嵌到任何網頁程式使用，但必須標示來源「mathedu.tw @math.epi 提供」（編輯器頁尾會固定顯示，請勿移除）；
  * 不得營利或商業使用，不得複製後當作自己的作品。程式碼裡標有「© math.epi」的註解請保留。
@@ -27,7 +27,7 @@ function h(tag,attrs,...kids){
 
 // © math.epi
 
-const MM_VER='1.7.1';
+const MM_VER='1.7.2';
 const MEC=Object.assign({
   fieldClass:'mm-target',
   store:'exam-mm-',
@@ -624,6 +624,14 @@ function mmBkOut(cur){
   return '\\begin{aligned}'+a.map(x=>' & '+x.trim().replace(/^[-+]/,'{$&}')).join(MM_BK_GAP)+'\\end{aligned}';
 }
 
+// © math.epi
+function mlBigFrac(mf){
+  try{
+    const M=mf._mathfield,run=M.executeCommand;
+    M.executeCommand=function(c){return run.call(this,Array.isArray(c)&&c[0]==='insert'&&typeof c[1]==='string'?['insert',c[1].replace(/\\frac(?![A-Za-z])/g,'\\dfrac'),...c.slice(2)]:c);};
+  }catch(e){}
+}
+
 const MM_STRUT=/\\rule\[-[\d.]+em\]\{0pt\}\{0pt\}/g;
 
 const mmRaise=()=>Math.max(0,+MEC.fracRaise||0);
@@ -961,7 +969,7 @@ async function mmCalc(kind){
     else r=e.evaluate();
     const out=mmCalcFmt(r.latex);
     const same=out.replace(/\s/g,'')===src.replace(/\\dfrac/g,'\\frac').replace(/\s/g,'');
-    mmCalcRes=out;
+    mmCalcRes=out.replace(/\\frac(?![A-Za-z])/g,'\\dfrac');
     mmCalcShow(same?'（沒有可以再算、化簡的地方，結果和原式相同）':'',sel);
   }catch(err){box.textContent='這個式子無法驗算：'+String(err&&err.message||err).slice(0,60);box.className='mm-cres bad';}
 }
@@ -1019,7 +1027,7 @@ function mmBuildML(){
   mf.addEventListener('focusout',()=>{if(mmPick){mmPick=null;mmAlBar();}});
   mf.addEventListener('scroll',mmAlBar);
   mmBox.addEventListener('pointerdown',()=>{mmSlash=null;},true);
-  wrap.querySelector('#mmUp').after(mf);mlEl=mf;mlNpar(mf);mlKeepRow(mf);mmZoomApply();
+  wrap.querySelector('#mmUp').after(mf);mlEl=mf;mlNpar(mf);mlKeepRow(mf);mlBigFrac(mf);mmZoomApply();
 
   // © math.epi
   mmVkApply();
@@ -1028,7 +1036,7 @@ function mmBuildML(){
   try{mf.smartSuperscript=mmSupAuto();}catch(e){}
   try{mf.menuItems=[];}catch(e){}
 
-  try{mf.inlineShortcuts=Object.fromEntries(Object.entries(mf.inlineShortcuts).filter(([k])=>!/^!?[A-Z]{2,}$/.test(k)&&!MM_SC_OFF.includes(k)));mf.inlineShortcuts={...mf.inlineShortcuts,log:'\\log',"''":"^{\\prime\\prime}"};}catch(e){}
+  try{mf.inlineShortcuts=Object.fromEntries(Object.entries(mf.inlineShortcuts).filter(([k])=>!/^!?[A-Z]{2,}$/.test(k)&&!MM_SC_OFF.includes(k)));mf.inlineShortcuts={...mf.inlineShortcuts,frac:'\\dfrac{#?}{#?}',log:'\\log',"''":"^{\\prime\\prime}"};}catch(e){}
 }
 
 // © math.epi
