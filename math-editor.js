@@ -1,4 +1,4 @@
-/*! 數學式編輯器 math-editor v1.8.0
+/*! 數學式編輯器 math-editor v1.8.1
  * mathedu.tw @math.epi 提供　© 2026 math.epi　版權所有
  * 使用規則：可內嵌到任何網頁程式使用，但必須標示來源「mathedu.tw @math.epi 提供」（編輯器頁尾會固定顯示，請勿移除）；
  * 不得營利或商業使用，不得複製後當作自己的作品。程式碼裡標有「© math.epi」的註解請保留。
@@ -27,7 +27,7 @@ function h(tag,attrs,...kids){
 
 // © math.epi
 
-const MM_VER='1.8.0';
+const MM_VER='1.8.1';
 const MEC=Object.assign({
   fieldClass:'mm-target',
   store:'exam-mm-',
@@ -928,7 +928,7 @@ function mmLogTip(){
     [h('b',{},'要打真數：先按空白鍵，再打數字'),h('div',{},key('log'),key('空白鍵'),key('100'),' → ',log('','100')),
      h('small',{},'直接打數字是底數：',log('8',''),'，打完按 → 再打真數。底數是字母時先打 _')]));
   box.classList.remove('s');if(mlEl.clientHeight<70)box.classList.add('s');
-  try{mlEl.executeCommand('scrollIntoView');}catch(e){}
+  mmSee();
 }
 
 const MM_SLASH2='\\mathrel{/\\!/}';
@@ -1026,13 +1026,38 @@ let mmPerm=null;
 let mmLine=false;
 const mmSupAuto=()=>{try{return localStorage.getItem(MEC.store+'supauto')==='on';}catch(e){return false;}};
 
+// © math.epi
+let mmSeeT=0,mmSeeM=40;
+
+function mmSee(){
+  if(mmSeeT||!mlEl)return;
+
+  mmSeeT=requestAnimationFrame(()=>{mmSeeT=requestAnimationFrame(()=>{mmSeeT=0;try{mmSeeNow();}catch(e){}});});
+}
+
+function mmSeeFresh(){try{mlEl._mathfield.atomBoundsCache.clear();}catch(e){}}
+
+function mmSeeNow(){
+  mmSeeFresh();
+  const mf=mlEl,v=mf&&mf.getBoundingClientRect();if(!v||!v.width||mlMode!=='visual')return;
+  const c=mf.shadowRoot.querySelector('.ML__composition,.ML__caret,.ML__text-caret,.ML__latex-caret'),
+    b=c?c.getBoundingClientRect():(mf.getElementInfo(mf.position)||{}).bounds;
+  if(!b)return;
+
+  const l=Math.max(b.left,b.right-30),mx=Math.min(mmSeeM,v.width/4),my=Math.min(mmSeeM,12,Math.max(0,(v.height-b.height)/2));
+  const go=(a,z,lo,hi)=>a<lo?a-lo:z>hi?Math.min(z-hi,a-lo):0;
+  const dx=go(l,b.right,v.left+mx,v.left+mf.clientWidth-mx),dy=go(b.top,b.bottom,v.top+my,v.top+mf.clientHeight-my);
+  if(dx||dy)mf.scrollBy({left:dx,top:dy,behavior:'instant'});
+}
+
 function mmBuildML(){
   if(mlEl||!mmBox||mlState!=='ready')return;
   const wrap=mmBox.querySelector('#mmVisWrap');
   const mf=document.createElement('math-field');
   mf.id='mmVis';mf.setAttribute('math-virtual-keyboard-policy','manual');mf.setAttribute('aria-label','公式輸入框');
   mf.addEventListener('paste',e=>mmPaste(mf,e),true);
-  mf.addEventListener('input',()=>{mmPrev();mmLogTip();});mf.addEventListener('selection-change',()=>{mmMatrix();mmLogTip();});
+  mf.addEventListener('input',()=>{mmPrev();mmLogTip();mmSee();});mf.addEventListener('selection-change',()=>{mmMatrix();mmLogTip();mmSee();});
+  mf.addEventListener('compositionupdate',mmSee);mf.addEventListener('keydown',()=>{mmSeeM=40;},true);
   mf.addEventListener('keydown',e=>{
     if(mmLogKey(mf,e)){e.preventDefault();e.stopPropagation();mmPrev();mmLogTip();return;}
     if(mmPrimeKey(mf,e)){e.preventDefault();e.stopPropagation();mmSlash=null;mmPrev();return;}
@@ -1055,16 +1080,17 @@ function mmBuildML(){
   },true);
   let blank=null;
   mf.addEventListener('pointerdown',e=>{
-    mmLogG=false;mmLogT=0;mmLogTip();mmPerm=null;blank=null;if(mmPickAt(e)){e.preventDefault();e.stopImmediatePropagation();return;}
+    mmSeeM=0;mmLogG=false;mmLogT=0;mmLogTip();mmPerm=null;blank=null;if(mmPickAt(e)){e.preventDefault();e.stopImmediatePropagation();return;}
     if(e.button===0&&!e.shiftKey)blank={x:e.clientX,y:e.clientY,to:mmBlankAt(e)};
   },true);
 
   mf.addEventListener('click',e=>{const k=blank;blank=null;if(k&&k.to>=0&&e.detail<2&&Math.hypot(e.clientX-k.x,e.clientY-k.y)<5)mf.position=k.to;});
 
   mf.addEventListener('focusout',()=>{if(mmPick){mmPick=null;mmAlBar();}});
-  mf.addEventListener('scroll',mmAlBar);
-  mmBox.addEventListener('pointerdown',()=>{mmSlash=null;},true);
+  mf.addEventListener('scroll',()=>{mmSeeFresh();mmAlBar();});
+  mmBox.addEventListener('pointerdown',e=>{mmSlash=null;if(!mf.contains(e.target))mmSeeM=40;},true);
   wrap.querySelector('#mmUp').after(mf);mlEl=mf;mlNpar(mf);mlKeepRow(mf);mlBigFrac(mf);mmZoomApply();
+  if(window.ResizeObserver)new ResizeObserver(mmSee).observe(mf);
 
   // © math.epi
   mmVkApply();
@@ -1497,7 +1523,7 @@ let mmZoom=140;try{const z=+localStorage.getItem(MEC.store+'zoom');if(MM_ZOOM.in
 function mmZoomApply(){
   if(!mmBox)return;
   const px=mmZoom/5+'px';if(mlEl)mlEl.style.fontSize=px;
-  mmBox.querySelector('#mmPrev').style.fontSize=px;mmBox.querySelector('.mm-zoom small').textContent=mmZoom+'%';
+  mmBox.querySelector('#mmPrev').style.fontSize=px;mmBox.querySelector('.mm-zoom small').textContent=mmZoom+'%';mmSee();
 }
 
 function mmZoomBy(d){
