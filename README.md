@@ -56,6 +56,7 @@ npar:'\\mathrel{\\mkern.5mu/\\mkern-7.9mu\\raise.05em{\\mmlToken{mi}[mathvariant
 | `footerText`／`onFooterClick` | 來源文字 | 頁尾文字（必須含 math.epi，否則退回預設）與點擊動作 |
 | `manualUrl` | 線上使用手冊的網址 | 標題列「使用教學」在新分頁打開的網址；設成空字串就不顯示 |
 | `fracRaise` | `.3` | 次方裡的分數往上移多少（em）；`0` 是不往上移。老師在「設定」選「小」時不往上移 |
+| `imeHint` | `true` | 在編輯區用中文輸入法打字時，提醒切換成英文；`false` 就不提醒。「中文文字」和 `\text{…}` 裡不提醒。載入後也可以改 `MathEditor.config.imeHint` |
 | `typeset(el)` | 用 MathJax | 排版某個元素內的數學式 |
 | `place()` | 無 | 編輯器開關時通知外層調整版面 |
 | `onFieldChange(el)` | 無 | 按開啟快速鍵時多打進輸入欄的字元被清掉後通知外層（插入公式請用 `onInsert`） |
@@ -72,6 +73,7 @@ npar:'\\mathrel{\\mkern.5mu/\\mkern-7.9mu\\raise.05em{\\mmlToken{mi}[mathvariant
 |---|---|
 | `init()` | 提早初始化（網頁載入完成後會自動做一次） |
 | `editRange(輸入欄, 起, 迄, 訊息)` | 開啟並把輸入欄裡 `[起,迄)` 這一段帶進編輯器修改，插入時取代那一段（不加符號） |
+| `hasImeTip` | 屬性（v1.8.2 起）：編輯器自己會提醒中文輸入法時是 `true`，`imeHint` 關掉時是 `false`。網頁本來就有同樣提醒的，看到 `true` 就不用再管 `#mmVis`、`#mmDraft` 這兩格 |
 | `isReady()` | 數學排版（MathJax 或外層呼叫 `setMathReady`）是否已準備好 |
 | `lastField()`／`setLastField(欄位)` | 取得／指定下一次插入的輸入欄 |
 | `isField(元素)` | 這個元素是不是編輯器管的輸入欄 |

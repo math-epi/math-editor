@@ -1,4 +1,4 @@
-/*! 數學式編輯器 math-editor v1.8.1
+/*! 數學式編輯器 math-editor v1.8.2
  * mathedu.tw @math.epi 提供　© 2026 math.epi　版權所有
  * 使用規則：可內嵌到任何網頁程式使用，但必須標示來源「mathedu.tw @math.epi 提供」（編輯器頁尾會固定顯示，請勿移除）；
  * 不得營利或商業使用，不得複製後當作自己的作品。程式碼裡標有「© math.epi」的註解請保留。
@@ -27,7 +27,7 @@ function h(tag,attrs,...kids){
 
 // © math.epi
 
-const MM_VER='1.8.1';
+const MM_VER='1.8.2';
 const MEC=Object.assign({
   fieldClass:'mm-target',
   store:'exam-mm-',
@@ -44,6 +44,7 @@ const MEC=Object.assign({
   versionUrl:'https://cdn.jsdelivr.net/gh/math-epi/math-editor@main/version.json',
   onUpdate:null,
   manualUrl:'https://math-epi.github.io/math-editor/manual.html',
+  imeHint:true,
   calc:false,
   fracRaise:.3,
   footerText:'mathedu.tw @math.epi 提供',
@@ -1103,6 +1104,56 @@ function mmBuildML(){
 }
 
 // © math.epi
+const IME_ZH=/[\u3000-\u303F\u3100-\u312F\u31A0-\u31BF\u3400-\u9FFF\uF900-\uFAFF\uFF00-\uFFEFˊˇˋ˙]/;
+let mmImeEl=null,mmImeAt=null,mmImeT=0;
+
+let mmImeTx=false;
+
+function mmImeHide(){clearTimeout(mmImeT);if(mmImeEl)mmImeEl.remove();mmImeEl=mmImeAt=null;}
+
+function mmInText(v,pos){
+  const re=/\\(?:text[a-z]*|mbox|hbox)\s*\{/g;let m;
+  while((m=re.exec(v))&&re.lastIndex<=pos){
+    let d=1,k=re.lastIndex;
+    for(;k<v.length&&d;k++){if(v[k]==='\\')k++;else if(v[k]==='{')d++;else if(v[k]==='}')d--;}
+    if(d||pos<k)return true;
+  }
+  return false;
+}
+
+function mmImePlace(){
+  if(!mmImeEl)return;
+  const r=mmImeAt.getBoundingClientRect(),w=mmImeEl.offsetWidth,t=mmImeEl.offsetHeight;
+  mmImeEl.style.left=Math.max(8,Math.min(innerWidth-w-8,r.left))+'px';
+  mmImeEl.style.top=(r.top-t-6>=4?r.top-t-6:Math.max(4,Math.min(innerHeight-t-8,r.bottom+44)))+'px';
+}
+
+function mmImeOn(e){
+  const el=e.target,d=e.data;
+  if(!e.isTrusted||typeof d!=='string'||!d||(el!==mlEl&&el.id!=='mmDraft'))return;
+  if(el===mlEl&&e.type==='input'&&!e.isComposing&&!IME_ZH.test(d))mmImeTx=false;
+  const text=el===mlEl?el.mode==='text'||mmImeTx:mmInText(el.value,el.selectionStart);
+  if(!MEC.imeHint||text||document.getElementById('imeTip')){mmImeHide();return;}
+  if(!IME_ZH.test(d)){if(e.type==='input'&&!e.isComposing)mmImeHide();return;}
+  if(e.type==='input'&&(d.length>1||e.inputType==='insertFromPaste'))return;
+  clearTimeout(mmImeT);mmImeT=setTimeout(mmImeHide,6000);
+  if(mmImeEl&&mmImeAt===el)return;
+  mmImeHide();mmImeAt=el;mmImeT=setTimeout(mmImeHide,6000);
+  mmImeEl=h('div',{id:'mmImeTip',class:'mm-ime'+(mmBox.classList.contains('mm-dark')?' mm-dark':''),role:'status'},h('b',{},'目前是中文輸入法'),
+    h('span',{},'這裡要打英文、數字，請'+(IS_MAC?'按 Control＋空白鍵，或「中／英」鍵切換':'按 Shift 切換')));
+  document.body.append(mmImeEl);mmImePlace();
+}
+
+function mmImeInit(){
+  for(const t of ['compositionupdate','input'])mmBox.addEventListener(t,mmImeOn,true);
+  for(const t of ['mode-change','compositionstart'])mmBox.addEventListener(t,()=>{if(mlEl&&mlEl.mode==='text'){mmImeTx=true;mmImeHide();}},true);
+  mmBox.addEventListener('pointerdown',()=>{mmImeTx=false;},true);
+  mmBox.addEventListener('keydown',e=>{if(!e.isComposing&&e.keyCode!==229&&/^(Arrow|Tab|Enter|Home|End)/.test(e.key))mmImeTx=false;},true);
+  mmBox.addEventListener('focusout',mmImeHide,true);
+  window.addEventListener('scroll',mmImePlace,true);window.addEventListener('resize',mmImePlace);
+}
+
+// © math.epi
 document.addEventListener('selectionchange',()=>{
   if(!mlEl||document.activeElement!==mlEl)return;
   const s=getSelection();
@@ -2120,7 +2171,7 @@ function openMM(ta){
 }
 
 function closeMM(){
-  mmVkShow(false);mmMenuClose();mmBox.querySelector('.mm-set').hidden=true;mmSetBig(false);mmBox.hidden=true;
+  mmImeTx=false;mmImeHide();mmVkShow(false);mmMenuClose();mmBox.querySelector('.mm-set').hidden=true;mmSetBig(false);mmBox.hidden=true;
   if(mmPad){document.body.style.paddingBottom=mmPad.old;mmPad=null;}
   $('#mmLaunch').hidden=MEC.launcher===false;MEC.onToggle(false);MEC.place();}
 
@@ -2199,6 +2250,7 @@ position:fixed;right:12px;bottom:calc(var(--stagebar,0px) + 8px);z-index:40;widt
 .mm-menu button:hover,.mm-menu button:focus-visible{background:#D6E8F9;outline:0}
 .mm-menu hr{border:0;border-top:1px solid #C4D8EC;margin:3px 4px}
 .mm-menu.mm-dark{border-color:#8BBDF5;background:#18212E;color:#E8EFF9}.mm-menu.mm-dark .mm-menu-h{color:#A9BAD1;border-color:#3A4D67}.mm-menu.mm-dark button i{color:#8BBDF5}.mm-menu.mm-dark button:hover,.mm-menu.mm-dark button:focus-visible{background:#2E415A}.mm-menu.mm-dark hr{border-color:#3A4D67}
+.mm-ime{position:fixed;z-index:99999;pointer-events:none;display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline;max-width:min(460px,calc(100vw - 16px));padding:6px 12px;border-radius:10px;background:#FFF4DB;color:#8A5C00;border:1.5px solid currentColor;box-shadow:0 6px 18px rgba(0,0,0,.25);font:13px/1.5 system-ui,-apple-system,'PingFang TC','Noto Sans TC','Microsoft JhengHei',sans-serif}.mm-ime.mm-dark{background:#3A2E12;color:#F0C96A}@media print{.mm-ime{display:none}}
 .mk-ov{position:fixed;inset:0;z-index:100000;background:rgba(10,18,36,.5);display:flex;align-items:center;justify-content:center;padding:10px}
 .mk{width:min(560px,100%);max-height:calc(100dvh - 20px);display:flex;flex-direction:column;background:var(--b-ffffff);color:var(--t-1a2233);border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,.35);overflow:hidden}
 .mk-h{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 14px;background:#175CA8;color:#fff}
@@ -2283,7 +2335,7 @@ position:fixed;right:12px;bottom:calc(var(--stagebar,0px) + 8px);z-index:40;widt
   const launch=h('button',{type:'button',id:'mmLaunch',class:'btn primary mm-launch',onmousedown:e=>e.preventDefault(),onclick:()=>openMM()},'∑ 數學式編輯器',h('span',{class:'mm-key'},'（'+KEY_ALT+'+M）'));
   gkBind(launch,'open',(t,el)=>{el.title='快速鍵 '+t;const k=el.querySelector('.mm-key');if(k)k.textContent='（'+t+'）';});
   gkBind(mmBox.querySelector('.mm-f'),'open',(t,el)=>{el.title='視覺輸入時，打 x^2、1/3、sqrt 也會自動排好。'+t+' 開啟；'+(IS_MAC?'⌘':'Ctrl')+'+Enter 插入並關閉；'+KEY_ALT+'+Enter 連續插入；Esc 關閉。';});
-  document.body.append(mmBox,launch);if(MEC.launcher===false)launch.hidden=true;MEC.place();
+  document.body.append(mmBox,launch);mmImeInit();if(MEC.launcher===false)launch.hidden=true;MEC.place();
   let th='';try{th=localStorage.getItem(MEC.store+'theme')||'';}catch(e){}
   const ownTheme=()=>{try{return localStorage.getItem(MEC.store+'theme')||th;}catch(e){return th;}};
   const syncTheme=()=>{const v=ownTheme();setTheme(v?v==='dark':document.documentElement.classList.contains('dark'),false);};
@@ -2352,6 +2404,8 @@ function mmMountHotkeys(box){
 
 window.MathEditor={
   version:MM_VER,
+
+  get hasImeTip(){return !!MEC.imeHint;},
   config:MEC,
 
   init:()=>{if(!mmBox)initMM();},
