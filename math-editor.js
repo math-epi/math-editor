@@ -1,4 +1,4 @@
-/*! 數學式編輯器 math-editor v1.7.1
+/*! 數學式編輯器 math-editor v1.8.0
  * mathedu.tw @math.epi 提供　© 2026 math.epi　版權所有
  * 使用規則：可內嵌到任何網頁程式使用，但必須標示來源「mathedu.tw @math.epi 提供」（編輯器頁尾會固定顯示，請勿移除）；
  * 不得營利或商業使用，不得複製後當作自己的作品。程式碼裡標有「© math.epi」的註解請保留。
@@ -27,7 +27,7 @@ function h(tag,attrs,...kids){
 
 // © math.epi
 
-const MM_VER='1.7.1';
+const MM_VER='1.8.0';
 const MEC=Object.assign({
   fieldClass:'mm-target',
   store:'exam-mm-',
@@ -624,14 +624,28 @@ function mmBkOut(cur){
   return '\\begin{aligned}'+a.map(x=>' & '+x.trim().replace(/^[-+]/,'{$&}')).join(MM_BK_GAP)+'\\end{aligned}';
 }
 
+// © math.epi
+function mlBigFrac(mf){
+  try{
+    const M=mf._mathfield,run=M.executeCommand;
+    M.executeCommand=function(c){return run.call(this,Array.isArray(c)&&c[0]==='insert'&&typeof c[1]==='string'?['insert',c[1].replace(/\\frac(?![A-Za-z])/g,'\\dfrac'),...c.slice(2)]:c);};
+  }catch(e){}
+}
+
 const MM_STRUT=/\\rule\[-[\d.]+em\]\{0pt\}\{0pt\}/g;
 
 const mmRaise=()=>Math.max(0,+MEC.fracRaise||0);
 
+let mmSmallMem=false;
+const mmSmall=()=>{try{const v=localStorage.getItem(MEC.store+'sfrac');return v?v==='small':mmSmallMem;}catch(e){return mmSmallMem;}};
+
+const mmFracCmd=n=>n>1||mmSmall()?'\\frac':'\\tfrac';
+
 // © math.epi
-function mmFracFix(){
+function mmFracFix(force){
   let hit=false,draw=false;
   try{
+    const empty=b=>(b||[]).every(x=>x.type==='first'||x.type==='placeholder');
     for(const a of mlEl._mathfield.model.atoms){
       if(a.type!=='genfrac'||!/^\\[dt]?frac$/.test(a.command))continue;
       let n=0,up=null,top=true;
@@ -639,11 +653,11 @@ function mmFracFix(){
         if(/^su(?:per|b)script$/.test(t.parentBranch)){if(!n++)up=t.parentBranch==='superscript'&&top&&t.parent.type==='subsup'?t:null;}
         else if(!n&&t.parent&&t.parent.type!=='leftright')top=false;
       }
-      const to=n>1?'\\frac':'\\tfrac';
-      if(n&&a.command!==to&&!(n>1&&a.command==='\\tfrac')){
-        a.command=to;a.mathstyleName=n>1?undefined:'textstyle';a.isDirty=true;hit=true;
+      const to=mmFracCmd(n);
+      if(n&&a.command!==to&&(a.command==='\\dfrac'||force||(a.command==='\\frac'&&empty(a.above)&&empty(a.below)))){
+        a.command=to;a.mathstyleName=to==='\\frac'?undefined:'textstyle';a.isDirty=true;hit=true;
       }
-      const k=up&&n===1?mmRaise():0;
+      const k=up&&n===1&&a.command==='\\tfrac'?mmRaise():0;
       if((a.mmUp||0)!==k){
         a.mmUp=k;draw=true;
         if(k)a.render=function(c){const x=Object.getPrototypeOf(this).render.call(this,c);if(x)x.depth=x.depth/(x.scale||1)+this.mmUp;return x;};else delete a.render;
@@ -652,6 +666,36 @@ function mmFracFix(){
     if(hit||draw)mlEl.selection=mlEl.selection;
   }catch(e){}
   return hit;
+}
+
+// © math.epi
+function mmPaste(mf,e){
+  try{
+    const c=e.clipboardData;if(mf.mode!=='math'||!c||c.getData('application/json+mathlive'))return;
+    const s=c.getData('application/x-latex')||c.getData('text/plain');let on=false;
+    for(let a=mf._mathfield.model.at(mf.position);a;a=a.parent)if(/^su(?:per|b)script$/.test(a.parentBranch))on=true;
+    const t=s.replace(MM_STRUT,'').replace(/\\[dt]?frac(?![A-Za-z])/g,(m,i,x)=>on||mmInScript(x.slice(0,i))?'\\dfrac':m);
+    if(t===s)return;
+    const d=new DataTransfer();d.setData('text/plain',t);
+    const ev=new ClipboardEvent('paste',{clipboardData:d,bubbles:true,composed:true,cancelable:true}),to=e.composedPath()[0];
+    e.preventDefault();e.stopImmediatePropagation();to.dispatchEvent(ev);
+  }catch(err){}
+}
+
+// © math.epi
+function mmSmallSet(on){
+  mmSmallMem=on;try{localStorage.setItem(MEC.store+'sfrac',on?'small':'mid');}catch(e){}
+  let hit=false;
+  if(mlMode==='visual'&&mlEl){
+    if(mmBk){
+      const at=mmBk.at,list=mmBk.list;list[at]=mmCur();
+      const next=list.map(x=>{if(!/\\[dt]?frac/.test(x))return x;mmFill1(x);if(!mmFracFix(true))return x;hit=true;return mmCur();});
+      mmBk.list=next;mmFill1(next[at]);
+    }else hit=mmFracFix(true);
+    mmPrev();
+  }
+  mmFocus();
+  mmMsg('次方、下標裡的分數改用「'+(on?'小':'中')+'」，下次打開也照這個大小。'+(hit?'這個式子也一起改了。':'以前插入的式子不會變。'));
 }
 
 function mmInScript(s){
@@ -961,7 +1005,7 @@ async function mmCalc(kind){
     else r=e.evaluate();
     const out=mmCalcFmt(r.latex);
     const same=out.replace(/\s/g,'')===src.replace(/\\dfrac/g,'\\frac').replace(/\s/g,'');
-    mmCalcRes=out;
+    mmCalcRes=out.replace(/\\frac(?![A-Za-z])/g,'\\dfrac');
     mmCalcShow(same?'（沒有可以再算、化簡的地方，結果和原式相同）':'',sel);
   }catch(err){box.textContent='這個式子無法驗算：'+String(err&&err.message||err).slice(0,60);box.className='mm-cres bad';}
 }
@@ -987,6 +1031,7 @@ function mmBuildML(){
   const wrap=mmBox.querySelector('#mmVisWrap');
   const mf=document.createElement('math-field');
   mf.id='mmVis';mf.setAttribute('math-virtual-keyboard-policy','manual');mf.setAttribute('aria-label','公式輸入框');
+  mf.addEventListener('paste',e=>mmPaste(mf,e),true);
   mf.addEventListener('input',()=>{mmPrev();mmLogTip();});mf.addEventListener('selection-change',()=>{mmMatrix();mmLogTip();});
   mf.addEventListener('keydown',e=>{
     if(mmLogKey(mf,e)){e.preventDefault();e.stopPropagation();mmPrev();mmLogTip();return;}
@@ -1019,7 +1064,7 @@ function mmBuildML(){
   mf.addEventListener('focusout',()=>{if(mmPick){mmPick=null;mmAlBar();}});
   mf.addEventListener('scroll',mmAlBar);
   mmBox.addEventListener('pointerdown',()=>{mmSlash=null;},true);
-  wrap.querySelector('#mmUp').after(mf);mlEl=mf;mlNpar(mf);mlKeepRow(mf);mmZoomApply();
+  wrap.querySelector('#mmUp').after(mf);mlEl=mf;mlNpar(mf);mlKeepRow(mf);mlBigFrac(mf);mmZoomApply();
 
   // © math.epi
   mmVkApply();
@@ -1028,7 +1073,7 @@ function mmBuildML(){
   try{mf.smartSuperscript=mmSupAuto();}catch(e){}
   try{mf.menuItems=[];}catch(e){}
 
-  try{mf.inlineShortcuts=Object.fromEntries(Object.entries(mf.inlineShortcuts).filter(([k])=>!/^!?[A-Z]{2,}$/.test(k)&&!MM_SC_OFF.includes(k)));mf.inlineShortcuts={...mf.inlineShortcuts,log:'\\log',"''":"^{\\prime\\prime}"};}catch(e){}
+  try{mf.inlineShortcuts=Object.fromEntries(Object.entries(mf.inlineShortcuts).filter(([k])=>!/^!?[A-Z]{2,}$/.test(k)&&!MM_SC_OFF.includes(k)));mf.inlineShortcuts={...mf.inlineShortcuts,frac:'\\dfrac{#?}{#?}',log:'\\log',"''":"^{\\prime\\prime}"};}catch(e){}
 }
 
 // © math.epi
@@ -1561,7 +1606,7 @@ function mmInsert(it,disp){
   let pre='',post='';
   if(it.env){pre=(at>0&&v[at-1]!=='\n')?'\n':'';post='\n';}
   else if(!hasMark&&/[A-Za-z]$/.test(it.t))post=' ';
-  const lv=mmInScript(v.slice(0,at));let body=lv?it.t.replace(/\\dfrac/g,lv>1?'\\frac':'\\tfrac'):it.t;const k=body.indexOf('§');let caret;
+  const lv=mmInScript(v.slice(0,at));let body=lv?it.t.replace(/\\dfrac/g,mmFracCmd(lv)):it.t;const k=body.indexOf('§');let caret;
   if(k>=0){body=body.replace('§',sel);caret=pre.length+k+sel.length;}else caret=pre.length+body.length+post.length;
   d.focus();d.setRangeText(pre+body+post,at,e,'end');
   const pos=at+caret;d.setSelectionRange(pos,pos);
@@ -2111,7 +2156,7 @@ position:fixed;right:12px;bottom:calc(var(--stagebar,0px) + 8px);z-index:40;widt
 .mm.mm:not(.is-wide) .msg .mm-copy{display:none}.mm-f{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}.mm-copy{flex:none;display:flex;gap:6px;max-width:55%}.mm .mm-copy .copybtn{height:16px;padding:0 2px;border:0;font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis}.mm-upd{color:var(--accent);font-weight:700;cursor:help}
 
 .mm-set{position:absolute;right:6px;top:36px;z-index:8;display:grid;gap:2px;padding:6px;background:var(--panel);border:1px solid var(--accent);border-radius:9px;box-shadow:0 10px 28px rgba(12,32,60,.3)}
-.mm-set label{display:flex;align-items:center;gap:7px;padding:5px 8px;cursor:pointer}.mm-set input{width:auto;margin:0;accent-color:var(--accent)}.mm-set button{text-align:left}.mm-set p{max-width:240px;margin:2px 8px 4px;font-size:12px;color:var(--muted);white-space:normal}
+.mm-set label{display:flex;align-items:center;gap:7px;padding:5px 8px;cursor:pointer}.mm-set input{width:auto;margin:0;accent-color:var(--accent)}.mm-set button{text-align:left}.mm-sf{display:flex;align-items:center;gap:4px;padding:5px 8px}.mm-sf span{margin-right:auto}.mm .mm-sf button{min-width:34px;text-align:center}.mm-set p{max-width:240px;margin:2px 8px 4px;font-size:12px;color:var(--muted);white-space:normal}
 
 .mm-rs{position:absolute;z-index:7;touch-action:none}.mm-rs.e,.mm-rs.w{top:36px;bottom:18px;width:6px;cursor:ew-resize}.mm-rs.e{right:0}.mm-rs.w{left:0}.mm-rs.n,.mm-rs.s{left:18px;right:18px;height:5px;cursor:ns-resize}.mm-rs.n{top:0}.mm-rs.s{bottom:0}
 .mm-rs.se,.mm-rs.sw{bottom:0;width:18px;height:18px}.mm-rs.sw{left:0;cursor:nesw-resize}.mm-rs.se{right:0;cursor:nwse-resize;background:linear-gradient(135deg,transparent 55%,var(--muted) 56% 62%,transparent 63% 74%,var(--muted) 75% 81%,transparent 82%)}
@@ -2150,7 +2195,7 @@ position:fixed;right:12px;bottom:calc(var(--stagebar,0px) + 8px);z-index:40;widt
   const setTheme=(dark,save)=>{mmBox.classList.toggle('mm-dark',dark);themeChk.checked=dark;if(save){try{localStorage.setItem(MEC.store+'theme',dark?'dark':'light');}catch(e){}}};
   themeChk.addEventListener('change',()=>setTheme(themeChk.checked,true));
   const hb=(attrs,...kids)=>h('button',{type:'button',onmousedown:e=>e.preventDefault(),...attrs},...kids);
-  const setBtn=hb({id:'mmSetBtn',title:'數學鍵盤、數字次方自動跳出、深色外觀','aria-expanded':'false',onclick:()=>setShow(set.hidden)},'設定');
+  const setBtn=hb({id:'mmSetBtn',title:'次方裡分數的大小、數學鍵盤、數字次方自動跳出、深色外觀','aria-expanded':'false',onclick:()=>{sfDraw();setShow(set.hidden);}},'設定');
   const hd=h('div',{class:'mm-h',title:'按住這一列可以拖曳移動；按兩下回到自動位置',ondblclick:e=>{if(!e.target.closest('button,a'))mmHome();}},h('b',{},'Σ 數學式編輯器'),
 
     MEC.manualUrl?h('a',{id:'mmHelp',href:MEC.manualUrl,target:'_blank',rel:'noopener',draggable:'false',title:'在新分頁打開使用手冊（式子會留著）'},'使用教學'):null,
@@ -2184,7 +2229,11 @@ position:fixed;right:12px;bottom:calc(var(--stagebar,0px) + 8px);z-index:40;widt
   const tool=h('div',{class:'mm-tool'},modes,
     h('div',{class:'mm-vc'},ctl('＋列','addRowAfter','在目前這一列下面加一列'),ctl('＋欄','addColumnAfter','在目前這一欄右邊加一欄'),ctl('−列','removeRow','刪除目前這一列'),ctl('−欄','removeColumn','刪除目前這一欄')),
     h('div',{class:'mm-zoom'},hb({title:'式子縮小（不影響插入的公式）','aria-label':'式子縮小',onclick:()=>mmZoomBy(-1)},'－'),h('small',{}),hb({title:'式子放大（不影響插入的公式）','aria-label':'式子放大',onclick:()=>mmZoomBy(1)},'＋')));
-  const set=h('div',{class:'mm-set',hidden:true,onmousedown:e=>e.preventDefault()},vkBox,supBox,h('label',{},themeChk,'深色外觀'),h('p',{},'空白鍵：加空白／跳出上下標'),hb({onclick:()=>{setShow(false);mmHome();}},'回到自動位置與大小'));
+
+  const sfB=(on,n,tip)=>hb({title:tip,'data-sf':on?'small':'mid',onclick:()=>{mmSmallSet(on);sfDraw();}},n);
+  const sfBox=h('div',{class:'mm-sf',role:'group','aria-label':'次方、下標裡的分數大小'},h('span',{},'次方裡的分數'),sfB(false,'中','分子、分母和一般次方的字一樣大'),sfB(true,'小','分子、分母比一般次方的字再小一號'));
+  const sfDraw=()=>sfBox.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String((b.dataset.sf==='small')===mmSmall())));
+  const set=h('div',{class:'mm-set',hidden:true,onmousedown:e=>e.preventDefault()},sfBox,vkBox,supBox,h('label',{},themeChk,'深色外觀'),h('p',{},'空白鍵：加空白／跳出上下標'),hb({onclick:()=>{setShow(false);mmHome();}},'回到自動位置與大小'));
   const setShow=on=>{set.hidden=!on;setBtn.setAttribute('aria-expanded',String(on));};
   document.addEventListener('pointerdown',e=>{if(!set.hidden&&!set.contains(e.target)&&!setBtn.contains(e.target))setShow(false);if(!grid.contains(e.target)&&!more.contains(e.target)&&!(e.target.closest&&e.target.closest('.mm-menu')))mmPalOpen(false);},true);
   const grid=h('div',{class:'mm-grid'}),more=hb({class:'mm-more',title:'展開這一類的全部符號','aria-label':'展開全部符號','aria-expanded':'false',onclick:()=>mmPalOpen(!grid.parentElement.classList.contains('open'))},'▾');

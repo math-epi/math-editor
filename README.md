@@ -55,7 +55,7 @@ npar:'\\mathrel{\\mkern.5mu/\\mkern-7.9mu\\raise.05em{\\mmlToken{mi}[mathvariant
 | `onUpdate(info)` | 無 | 發現新版時通知外層 |
 | `footerText`／`onFooterClick` | 來源文字 | 頁尾文字（必須含 math.epi，否則退回預設）與點擊動作 |
 | `manualUrl` | 線上使用手冊的網址 | 標題列「使用教學」在新分頁打開的網址；設成空字串就不顯示 |
-| `fracRaise` | `.3` | 次方裡的分數往上移多少（em）；`0` 是不往上移 |
+| `fracRaise` | `.3` | 次方裡的分數往上移多少（em）；`0` 是不往上移。老師在「設定」選「小」時不往上移 |
 | `typeset(el)` | 用 MathJax | 排版某個元素內的數學式 |
 | `place()` | 無 | 編輯器開關時通知外層調整版面 |
 | `onFieldChange(el)` | 無 | 按開啟快速鍵時多打進輸入欄的字元被清掉後通知外層（插入公式請用 `onInsert`） |
