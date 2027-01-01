@@ -57,12 +57,18 @@ npar:'\\mathrel{\\mkern.5mu/\\mkern-7.9mu\\raise.05em{\\mmlToken{mi}[mathvariant
 | `manualUrl` | 線上使用手冊的網址 | 標題列「使用教學」在新分頁打開的網址；設成空字串就不顯示 |
 | `fracRaise` | `.3` | 次方裡的分數往上移多少（em）；`0` 是不往上移。老師在「設定」選「小」時不往上移 |
 | `imeHint` | `true` | 在編輯區用中文輸入法打字時，提醒切換成英文；`false` 就不提醒。「中文文字」和 `\text{…}` 裡不提醒。載入後也可以改 `MathEditor.config.imeHint` |
+| `color` | `false` | `true` 才顯示「顏色」按鈕。打開前請先看下面的「顏色、粗體、框線、底線」。載入後也可以改 `MathEditor.config.color`，下次打開編輯器時生效 |
 | `typeset(el)` | 用 MathJax | 排版某個元素內的數學式 |
 | `place()` | 無 | 編輯器開關時通知外層調整版面 |
 | `onFieldChange(el)` | 無 | 按開啟快速鍵時多打進輸入欄的字元被清掉後通知外層（插入公式請用 `onInsert`） |
 | `onMathReady()` | 無 | MathJax 準備好時通知外層 |
 | `hotkeys` | 空 | 額外快速鍵 `{代號:{def:'alt\|KeyB',name:'名稱',run(e,ctx)}}` |
 | `hostName`／`docWord`／`fieldWord`／`where` | 網頁、輸入欄… | 提示文字裡的用語 |
+
+## 顏色、粗體、框線、底線（v1.9.0 起）
+- 顏色一律寫成 `\textcolor{#C00000}{…}`（# 加六碼），可以只包一部分。視覺輸入框、MathJax、KaTeX 都認得。
+- 網頁自己替式子加格式時，請用 `\textcolor{#RRGGBB}{…}`、`\boldsymbol{…}`、`\boxed{…}`、`\underline{…}`，可以互相包。不管 `color` 有沒有打開，編輯器打開、修改、插入後都會保留。打開 `\textcolor[HTML]{C00000}{…}`、`\bm{…}` 時，會換成上面的寫法。
+- **自己產生 LaTeX 或 PDF 的網頁**：LaTeX 不認得 `#C00000`，編譯會出錯。產生前要把 `\textcolor{#C00000}` 換成 `\mathcolor[HTML]{C00000}`（需要 `xcolor`）。數學式裡不要用 `\textcolor[HTML]`，等號、加號旁邊的空隙會不見。換寫法做好後再把 `color` 打開。
 
 ## 對外介面
 `window.MathEditor`：`version`、`open(輸入欄)`、`openFresh(輸入欄)`（先清空草稿，再開啟並載入游標所在公式）、`close()`、`isOpen()`、`setMathReady()`（外層自己負責排版數學式、不載入 MathJax 時，告訴編輯器可以顯示符號圖了）、`config`。
